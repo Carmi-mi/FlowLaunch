@@ -8,7 +8,7 @@ using System.Runtime.InteropServices;
 using System.Web.Script.Serialization;
 using System.Windows.Forms;
 
-namespace BrainResearchDock
+namespace FlowLaunch
 {
     internal static class InlineManagementTests
     {
@@ -20,7 +20,7 @@ namespace BrainResearchDock
         private static void Set(WorkflowManager view, string field, string text) { Field<TextBox>(view, field).Text = text; }
         private static WorkflowManager View(PromptComposer form) { return Field<WorkflowManager>(form, "managementView"); }
         private static Dictionary<string, TextBox> Inputs(PromptComposer form) { return Field<Dictionary<string, TextBox>>(form, "values"); }
-        private static void Save(WorkflowManager view) { Field<JanusButton>(view, "save").PerformClick(); Application.DoEvents(); }
+        private static void Save(WorkflowManager view) { Field<FlowButton>(view, "save").PerformClick(); Application.DoEvents(); }
         private static WorkflowStore Store(string root)
         {
             string bundled = Path.Combine(root, "defaults.json");
@@ -63,33 +63,33 @@ namespace BrainResearchDock
             {
                 form.Opacity = 0;
                 form.Show(); Application.DoEvents(); IntPtr handle = form.Handle; int windows = Windows();
-                foreach (var size in new[] { form.MinimumSize, new Size(JanusTheme.P(1120), JanusTheme.P(820)), new Size(JanusTheme.P(1440), JanusTheme.P(960)) })
+                foreach (var size in new[] { form.MinimumSize, new Size(FlowTheme.P(1120), FlowTheme.P(820)), new Size(FlowTheme.P(1440), FlowTheme.P(960)) })
                 {
                     form.Size = size; form.PerformLayout();
-                    var presetChoice = Field<JanusSelect>(form, "presetChoice"); var inputArea = Field<Panel>(form, "fields");
-                    Check(presetChoice.Top >= JanusTheme.P(58) && inputArea.Top > presetChoice.Bottom, "Preset controls never overlap the title or variable inputs");
-                    Check(Field<TextBox>(form, "preview").Height >= JanusTheme.P(90), "Preview remains usable at supported window sizes");
+                    var presetChoice = Field<FlowSelect>(form, "presetChoice"); var inputArea = Field<Panel>(form, "fields");
+                    Check(presetChoice.Left >= FlowTheme.P(180) && presetChoice.Top >= FlowTheme.P(12) && presetChoice.Bottom <= FlowTheme.P(58) && inputArea.Top > presetChoice.Bottom, "Preset controls never overlap the title or variable inputs");
+                    Check(Field<TextBox>(form, "preview").Height >= FlowTheme.P(90), "Preview remains usable at supported window sizes");
                 }
-                form.Size = new Size(JanusTheme.P(1120), JanusTheme.P(820));
+                form.Size = new Size(FlowTheme.P(1120), FlowTheme.P(820));
                 using (var image = new Bitmap(form.Width, form.Height)) { form.DrawToBitmap(image, new Rectangle(Point.Empty, image.Size)); image.Save(Path.Combine(root, "filling-layout.png")); }
                 Inputs(form)["任务描述"].Text = "填写草稿\r\n第二行保留";
-                Field<Dictionary<string, JanusSelect>>(form, "selectors")["地区"].Text = "EUR";
-                Field<Dictionary<string, JanusSelect>>(form, "selectors")["中性化方式"].Text = "INDUSTRY";
+                Field<Dictionary<string, FlowSelect>>(form, "selectors")["地区"].Text = "EUR";
+                Field<Dictionary<string, FlowSelect>>(form, "selectors")["中性化方式"].Text = "INDUSTRY";
                 var preset = form.SaveFillingPreset();
                 var preview = Field<TextBox>(form, "preview"); preview.Text += "\r\n手工追加 {{保留}}"; string manual = preview.Text;
                 var input = Inputs(form)["任务描述"]; IntPtr inputHandle = input.Handle;
                 form.ManageLibrary(); Application.DoEvents(); var view = View(form);
                 Check(form.Handle == handle && Windows() == windows && view != null && !view.TopLevel && view.TopLevelControl == form, "Opening management embeds it inside the same native window");
                 Check(!preview.Visible && !form.TopMost, "Filling controls hide behind an ordinary management page");
-                Check(!Field<JanusButton>(view, "close").Visible, "Management has a single return entry instead of duplicate back buttons");
-                Check(Field<JanusButton>(view, "variableSettings").Parent == Field<JanusCard>(view, "editorCard"), "Variable settings action is inside the editor card and cannot be hidden behind it");
+                Check(!Field<FlowButton>(view, "close").Visible, "Management has a single return entry instead of duplicate back buttons");
+                Check(Field<FlowButton>(view, "variableSettings").Parent == Field<FlowCard>(view, "editorCard"), "Variable settings action is inside the editor card and cannot be hidden behind it");
                 var blocked = new KeyEventArgs(Keys.Control | Keys.Enter);
                 typeof(PromptComposer).GetMethod("OnKeyDown", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(form, new object[] { blocked });
                 Check(blocked.SuppressKeyPress && View(form) == view, "Management page suppresses the filling-page delivery shortcut");
                 form.ManageLibrary(); Check(View(form) == view && Windows() == windows, "Repeated management clicks do not create another window or view");
                 using (var image = new Bitmap(form.Width, form.Height)) { form.DrawToBitmap(image, new Rectangle(Point.Empty, image.Size)); image.Save(Path.Combine(root, "inline-management.png")); }
-                ModalOwner(form, () => Field<JanusButton>(view, "variableSettings").PerformClick(), true);
-                ModalOwner(form, () => Field<JanusInput>(view, "contentFrame").Controls.OfType<JanusButton>().Single().PerformClick(), false);
+                ModalOwner(form, () => Field<FlowButton>(view, "variableSettings").PerformClick(), true);
+                ModalOwner(form, () => Field<FlowInput>(view, "contentFrame").Controls.OfType<FlowButton>().Single().PerformClick(), false);
                 Check(form.ReturnToFilling() && form.Handle == handle && input.Handle == inputHandle && preview.Text == manual, "Returning without edits preserves filling controls and manual preview in place");
                 form.ManageLibrary(); view = View(form); Set(view, "templateName", "未保存名称");
                 Check(!form.ReturnToFilling(DialogResult.Cancel) && View(form) == view, "Canceling leave keeps unsaved management edits visible");
@@ -98,7 +98,7 @@ namespace BrainResearchDock
                 Check(View(form) == null && form.Handle == handle && Field<PromptTemplate>(form, "current").SourceId == "one" && Field<PromptTemplate>(form, "current").Name == "更新后的名称", "Save returns to the same selected template identity after renaming");
                 Check(Inputs(form)["任务描述"].Text == "填写草稿\r\n第二行保留" && preview.Text == manual, "Saved name changes preserve variable values and manual preview");
                 Check(store.Load()[0].templates[0].content == "任务：{{任务描述}}\n地区：{{地区}}\n中性化：{{中性化方式}}", "Renaming alone does not rewrite template content or line endings");
-                Check(Field<JanusSelect>(form, "presetChoice").SelectedIndex >= 0 && Field<JanusButton>(form, "presetUpdate").Enabled, "Returning after save keeps the selected filling preset available for updates");
+                Check(Field<FlowSelect>(form, "presetChoice").SelectedIndex >= 0 && Field<FlowButton>(form, "presetUpdate").Enabled, "Returning after save keeps the selected filling preset available for updates");
                 Check(Field<Label>(form, "status").Text == "", "Saving management no longer adds an updated-library message to the footer");
                 form.ManageLibrary(); view = View(form); Set(view, "content", "更新：{{任务描述}}\n新项：{{新字段}}"); Save(view);
                 Check(Inputs(form).ContainsKey("新字段") && Inputs(form)["任务描述"].Text.Contains("填写草稿") && !preview.Text.Contains("手工追加"), "Changed template bodies rebuild preview while retaining matching inputs");
@@ -133,7 +133,7 @@ namespace BrainResearchDock
                         var existing = View(form); PromptWorkflows.OpenManager(sphere); Check(View(form) == existing, "Repeated tray entry does not duplicate management views");
                         form.Size = form.MinimumSize; Application.DoEvents();
                         var host = Field<Panel>(form, "managementHost");
-                        Check(existing.Width == host.ClientSize.Width && existing.Height == host.ClientSize.Height && Field<JanusButton>(existing, "save").Bottom <= existing.ClientSize.Height, "Embedded management resizes with its existing window and keeps save visible");
+                        Check(existing.Width == host.ClientSize.Width && existing.Height == host.ClientSize.Height && Field<FlowButton>(existing, "save").Bottom <= existing.ClientSize.Height, "Embedded management resizes with its existing window and keeps save visible");
                         Check(form.ReturnToFilling(), "Tray-opened management returns in place");
                     }
                 }

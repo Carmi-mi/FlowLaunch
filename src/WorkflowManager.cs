@@ -6,7 +6,7 @@ using System.Linq;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
-namespace BrainResearchDock
+namespace FlowLaunch
 {
     internal sealed class WorkflowManager : Form
     {
@@ -16,11 +16,11 @@ namespace BrainResearchDock
         internal bool HasSaved { get; private set; }
         internal bool Embedded { get; private set; }
         internal event EventHandler ReturnRequested;
-        private readonly ListBox workflows = new JanusTemplateList(), templates = new JanusTemplateList();
+        private readonly ListBox workflows = new FlowTemplateList(), templates = new FlowTemplateList();
         private readonly TextBox workflowName = new TextBox(), directory = new TextBox(), templateName = new TextBox(), content = new TextBox();
-        private readonly JanusInput nameFrame, directoryFrame, templateFrame, contentFrame;
-        private readonly JanusCard workflowCard = new JanusCard { Title = "工作流", CountBadge = true, FooterTools = true }, templateCard = new JanusCard { Title = "提示词", CountBadge = true, FooterTools = true }, editorCard = new JanusCard { Title = "编辑选中项" };
-        private readonly JanusButton addWorkflow, deleteWorkflow, addTemplate, deleteTemplate, browse, save, close, location, variableSettings;
+        private readonly FlowInput nameFrame, directoryFrame, templateFrame, contentFrame;
+        private readonly FlowCard workflowCard = new FlowCard { Title = "工作流", CountBadge = true, FooterTools = true }, templateCard = new FlowCard { Title = "提示词", CountBadge = true, FooterTools = true }, editorCard = new FlowCard { Title = "编辑选中项" };
+        private readonly FlowButton addWorkflow, deleteWorkflow, addTemplate, deleteTemplate, browse, save, close, location, variableSettings;
         private readonly Label nameLabel, directoryLabel, templateLabel, contentLabel, variableHint, status;
         private readonly Image crest;
         private PromptWorkflows.WorkflowDefinition selectedWorkflow;
@@ -30,13 +30,13 @@ namespace BrainResearchDock
 
         internal WorkflowManager(WorkflowStore store, string group, string templateId)
         {
-            this.store = store; Document = store.Edit(); crest = JanusTheme.LoadCrest();
-            Text = "JANUS · 工作流与提示词管理";
+            this.store = store; Document = store.Edit(); crest = FlowTheme.LoadCrest();
+            Text = "FlowLaunch · 启流 · 工作流与提示词管理";
             AutoScaleMode = AutoScaleMode.None; StartPosition = FormStartPosition.CenterParent;
             ClientSize = new Size(P(1220), P(790)); MinimumSize = new Size(P(1060), P(720));
-            BackColor = JanusTheme.Background; ForeColor = JanusTheme.Ink; Font = JanusTheme.Font(10); TopMost = false; KeyPreview = true;
+            BackColor = FlowTheme.Background; ForeColor = FlowTheme.Ink; Font = FlowTheme.Font(10); TopMost = false; KeyPreview = true;
             SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
-            HandleCreated += delegate { int dark = 1; DwmSetWindowAttribute(Handle, 20, ref dark, 4); };
+            HandleCreated += delegate { int dark = 0; DwmSetWindowAttribute(Handle, 20, ref dark, 4); };
             Controls.Add(workflowCard); Controls.Add(templateCard); Controls.Add(editorCard);
             workflows.AccessibleName = "工作流列表"; templates.AccessibleName = "提示词列表";
             workflows.SelectedIndexChanged += delegate { PickWorkflow(); };
@@ -52,21 +52,21 @@ namespace BrainResearchDock
             deleteWorkflow.Danger = deleteTemplate.Danger = true;
             addWorkflow.Quiet = deleteWorkflow.Quiet = addTemplate.Quiet = deleteTemplate.Quiet = true;
             addWorkflow.Outline = deleteWorkflow.Outline = addTemplate.Outline = deleteTemplate.Outline = true;
-            workflowName.AccessibleName = "工作流英文名"; directory.AccessibleName = "工作目录";
+            workflowName.AccessibleName = "工作流名称"; directory.AccessibleName = "工作目录";
             templateName.AccessibleName = "提示词名称"; content.AccessibleName = "提示词正文";
             workflowName.MaxLength = 40; templateName.MaxLength = 100;
             content.Multiline = true; content.AcceptsReturn = true; content.AcceptsTab = true; content.ScrollBars = ScrollBars.Vertical; content.MaxLength = 1000000;
-            nameFrame = new JanusInput(workflowName); directoryFrame = new JanusInput(directory);
-            templateFrame = new JanusInput(templateName); contentFrame = new JanusInput(content);
-            directory.Font = JanusTheme.Mono(9.5f);
+            nameFrame = new FlowInput(workflowName); directoryFrame = new FlowInput(directory);
+            templateFrame = new FlowInput(templateName); contentFrame = new FlowInput(content);
+            directory.Font = FlowTheme.Mono(9.5f);
             contentFrame.EditorPadding = new Padding(P(16), P(14), P(16), P(14));
-            content.Font = JanusTheme.Font(10.5f);
+            content.Font = FlowTheme.Font(10.5f);
             foreach (Control control in new Control[] { nameFrame, directoryFrame, templateFrame, contentFrame }) editorCard.Controls.Add(control);
             foreach (TextBox box in new[] { workflowName, directory, templateName, content }) box.TextChanged += delegate { Edited(box); };
-            nameLabel = Label("工作流英文名", editorCard); directoryLabel = Label("工作目录（选填）", editorCard);
-            JanusTheme.Cue(directory, "可留空，不影响模板使用");
+            nameLabel = Label("工作流名称", editorCard); directoryLabel = Label("工作目录（选填）", editorCard);
+            FlowTheme.Cue(directory, "可留空，不影响模板使用");
             templateLabel = Label("提示词名称", editorCard); contentLabel = Label("提示词正文", editorCard);
-            variableHint = Label("支持 {{变量名}}，使用时自动生成填写项", editorCard); variableHint.Font = JanusTheme.Font(8.5f); variableHint.ForeColor = JanusTheme.Muted; variableHint.TextAlign = ContentAlignment.MiddleRight;
+            variableHint = Label("支持 {{变量名}}，使用时自动生成填写项", editorCard); variableHint.Font = FlowTheme.Font(8.5f); variableHint.ForeColor = FlowTheme.Muted; variableHint.TextAlign = ContentAlignment.MiddleRight;
             browse = Button("选择目录", delegate
             {
                 using (FolderBrowserDialog picker = new FolderBrowserDialog { Description = "选择这个工作流对应的项目目录", SelectedPath = Directory.Exists(directory.Text) ? directory.Text : store.Root, ShowNewFolderButton = false })
@@ -88,7 +88,7 @@ namespace BrainResearchDock
                 catch (Exception e) { SetStatus(e.Message, true); }
             }, this); location.Quiet = true;
             location.Outline = true;
-            status = Label("", this); status.Font = JanusTheme.Font(9); status.ForeColor = JanusTheme.Muted;
+            status = Label("", this); status.Font = FlowTheme.Font(9); status.ForeColor = FlowTheme.Muted;
             built = true;
             loading = true; foreach (var workflow in Document.Workflows) workflows.Items.Add(workflow); loading = false;
             var selected = Document.Workflows.FirstOrDefault(w => string.Equals(w.name, group, StringComparison.OrdinalIgnoreCase)) ?? Document.Workflows.FirstOrDefault();
@@ -98,20 +98,20 @@ namespace BrainResearchDock
                 templates.SelectedItem = selected.templates.FirstOrDefault(t => t.id == templateId) ?? templates.SelectedItem;
             PerformLayout();
         }
-        private static int P(int n) { return JanusTheme.P(n); }
+        private static int P(int n) { return FlowTheme.P(n); }
         internal void Embed(Control parent)
         {
             Embedded = true; MinimumSize = Size.Empty; TopLevel = false; FormBorderStyle = FormBorderStyle.None; ShowInTaskbar = false;
             close.Text = "返回填写"; close.Visible = false; save.Text = "保存并返回";
             parent.Controls.Add(this); Dock = DockStyle.Fill; Show(); PerformLayout();
         }
-        private static JanusButton Button(string text, EventHandler action, Control parent)
+        private static FlowButton Button(string text, EventHandler action, Control parent)
         {
-            JanusButton button = new JanusButton(text); button.Click += action; parent.Controls.Add(button); return button;
+            FlowButton button = new FlowButton(text); button.Click += action; parent.Controls.Add(button); return button;
         }
         private static Label Label(string text, Control parent)
         {
-            Label label = new Label { Text = text, Font = JanusTheme.Font(9.5f), ForeColor = JanusTheme.Secondary, AutoEllipsis = true, TextAlign = ContentAlignment.MiddleLeft, BackColor = Color.Transparent };
+            Label label = new Label { Text = text, Font = FlowTheme.Font(9.5f), ForeColor = FlowTheme.Secondary, AutoEllipsis = true, TextAlign = ContentAlignment.MiddleLeft, BackColor = Color.Transparent };
             parent.Controls.Add(label); return label;
         }
         protected override void OnLayout(LayoutEventArgs e)
@@ -125,11 +125,11 @@ namespace BrainResearchDock
             templateCard.Bounds = new Rectangle(workflowCard.Right + P(12), y, templateWidth, bodyHeight);
             int editorX = templateCard.Right + P(12);
             editorCard.Bounds = new Rectangle(editorX, y, width - editorX - P(20), bodyHeight);
-            foreach (JanusCard card in new[] { workflowCard, templateCard })
+            foreach (FlowCard card in new[] { workflowCard, templateCard })
             {
                 ListBox list = card == workflowCard ? workflows : templates;
                 list.Bounds = new Rectangle(P(12), P(71), card.Width - P(24), card.Height - P(143));
-                JanusButton add = card == workflowCard ? addWorkflow : addTemplate, remove = card == workflowCard ? deleteWorkflow : deleteTemplate;
+                FlowButton add = card == workflowCard ? addWorkflow : addTemplate, remove = card == workflowCard ? deleteWorkflow : deleteTemplate;
                 int w = (card.Width - P(32)) / 2;
                 add.Bounds = new Rectangle(P(12), card.Height - P(56), w, P(38));
                 remove.Bounds = new Rectangle(P(20) + w, card.Height - P(56), w, P(38));
@@ -153,21 +153,21 @@ namespace BrainResearchDock
             status.Bounds = new Rectangle(P(23), height - P(28), width - P(46), P(18));
             location.Bounds = new Rectangle(P(23), footerY, P(164), P(36));
             close.Bounds = new Rectangle(width - P(355), footerY, P(168), P(36));
-            save.Bounds = new Rectangle(width - P(175), footerY, P(152), P(36));
+            save.Bounds = new Rectangle(width - P(167), footerY, P(144), P(36));
         }
         protected override void OnPaint(PaintEventArgs e)
         {
             if(disposingManager || Disposing || IsDisposed)return;
             base.OnPaint(e);
-            using (var line = new Pen(JanusTheme.Divider))
+            using (var line = new Pen(FlowTheme.Divider))
                 e.Graphics.DrawLine(line, 0, ClientSize.Height - P(104) + (Embedded ? P(1) : 0), ClientSize.Width, ClientSize.Height - P(104) + (Embedded ? P(1) : 0));
             if (Embedded)
             {
                 return;
             }
-            JanusTheme.Crest(e.Graphics, crest, new RectangleF(P(23), P(19), P(56), P(56)));
-            using (Font title = JanusTheme.Font(19, FontStyle.Bold)) JanusTheme.Text(e.Graphics, "工作流与提示词", title, JanusTheme.GoldLight, new Rectangle(P(96), P(15), Width - P(390), P(39)), ContentAlignment.MiddleLeft);
-            using (Font subtitle = JanusTheme.Font(9)) JanusTheme.Text(e.Graphics, "选择工作流 → 编辑提示词 → 保存全部", subtitle, JanusTheme.Muted, new Rectangle(P(98), P(56), Width - P(390), P(24)), ContentAlignment.MiddleLeft);
+            FlowTheme.Crest(e.Graphics, crest, new RectangleF(P(23), P(19), P(56), P(56)));
+            using (Font title = FlowTheme.Font(19, FontStyle.Bold)) FlowTheme.Text(e.Graphics, "工作流与提示词", title, FlowTheme.GoldLight, new Rectangle(P(96), P(15), Width - P(390), P(39)), ContentAlignment.MiddleLeft);
+            using (Font subtitle = FlowTheme.Font(9)) FlowTheme.Text(e.Graphics, "选择工作流 → 编辑提示词 → 保存全部", subtitle, FlowTheme.Muted, new Rectangle(P(98), P(56), Width - P(390), P(24)), ContentAlignment.MiddleLeft);
         }
         private void PickWorkflow()
         {
@@ -222,7 +222,7 @@ namespace BrainResearchDock
             workflowCard.Invalidate(); templateCard.Invalidate();
         }
         private void MarkDirty(string message) { dirty = true; close.Text = Embedded ? "返回填写" : "放弃未保存修改"; SetStatus(message, false); Counts(); }
-        private void SetStatus(string message, bool error) { status.ForeColor = error ? Color.FromArgb(239, 159, 140) : JanusTheme.Muted; status.Text = message; }
+        private void SetStatus(string message, bool error) { status.ForeColor = error ? FlowTheme.Danger : FlowTheme.Muted; status.Text = message; }
         internal void AddWorkflow()
         {
             int n = 1; string name;

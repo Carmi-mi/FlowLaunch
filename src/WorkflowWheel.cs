@@ -7,7 +7,7 @@ using System.Linq;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
-namespace BrainResearchDock
+namespace FlowLaunch
 {
     internal sealed class WorkflowWheel : Form
     {
@@ -34,9 +34,9 @@ namespace BrainResearchDock
         {
             groups = names.Distinct().ToList();
             if (groups.Count == 0) throw new ArgumentException("没有可用的工作流。");
-            crest = JanusTheme.LoadCrest();
+            crest = FlowTheme.LoadCrest();
             this.sphere = sphere; original = sphere.Location;
-            Text = "JANUS · Workflows"; AccessibleName = "JANUS workflow wheel";
+            Text = "FlowLaunch · 启流 · 工作流"; AccessibleName = "FlowLaunch workflow wheel";
             AccessibleDescription = "Select a workflow. Escape closes. Scroll or arrow keys change pages.";
             AutoScaleMode = AutoScaleMode.None;
             FormBorderStyle = FormBorderStyle.None; ShowInTaskbar = false; TopMost = true;
@@ -89,9 +89,9 @@ namespace BrainResearchDock
                 for (int i = 0; i < VisibleCount; i++)
                 {
                     using (GraphicsPath path = Sector(i, VisibleCount))
-                    using (LinearGradientBrush fill = new LinearGradientBrush(outer, i == hover ? Color.FromArgb(23, 65, 63) : Color.FromArgb(12, 27, 36), i == hover ? Color.FromArgb(16, 45, 48) : Color.FromArgb(9, 21, 29), 35f)) g.FillPath(fill, path);
+                    using (LinearGradientBrush fill = new LinearGradientBrush(outer, i == hover ? FlowTheme.Hover : FlowTheme.Panel, i == hover ? FlowTheme.Hover : FlowTheme.Background, 35f)) g.FillPath(fill, path);
                 }
-                using (Pen line = new Pen(Color.FromArgb(190, 198, 157, 95), .8f))
+                using (Pen line = new Pen(FlowTheme.Border, .8f))
                 {
                     if (VisibleCount > 1)
                         for (int i = 0; i < VisibleCount; i++)
@@ -100,11 +100,11 @@ namespace BrainResearchDock
                             g.DrawLine(line, Center + (float)Math.Cos(angle) * InnerRadius, Center + (float)Math.Sin(angle) * InnerRadius, Center + (float)Math.Cos(angle) * OuterRadius, Center + (float)Math.Sin(angle) * OuterRadius);
                         }
                 }
-                using (LinearGradientBrush rim = new LinearGradientBrush(outer, Color.FromArgb(250, 215, 143), Color.FromArgb(160, 113, 55), 60f))
+                using (LinearGradientBrush rim = new LinearGradientBrush(outer, FlowTheme.Teal, FlowTheme.Primary, 60f))
                 using (Pen edge = new Pen(rim, 1.3f)) { g.DrawEllipse(edge, outer); g.DrawEllipse(edge, Center - InnerRadius, Center - InnerRadius, InnerRadius * 2, InnerRadius * 2); }
                 if (hover >= 0)
                     using (GraphicsPath path = Sector(hover, VisibleCount))
-                    using (Pen light = new Pen(JanusTheme.Teal, 1.2f)) g.DrawPath(light, path);
+                    using (Pen light = new Pen(FlowTheme.Teal, 1.2f)) g.DrawPath(light, path);
                 for (int i = 0; i < VisibleCount; i++)
                 {
                     double angle = (-90 + i * 360f / VisibleCount) * Math.PI / 180;
@@ -120,12 +120,12 @@ namespace BrainResearchDock
                         size -= .5f;
                     }
                     using (Font font = new Font("Segoe UI", size, FontStyle.Bold, GraphicsUnit.Pixel))
-                    using (SolidBrush ink = new SolidBrush(JanusTheme.GoldLight))
+                    using (SolidBrush ink = new SolidBrush(FlowTheme.GoldLight))
                     using (StringFormat format = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center, Trimming = StringTrimming.EllipsisCharacter, FormatFlags = StringFormatFlags.NoWrap })
                         g.DrawString(name, font, ink, new RectangleF(x - width / 2, y - 12, width, 24), format);
                 }
-                float diameter = JanusTheme.CrestDiameter;
-                JanusTheme.Crest(g, crest, new RectangleF(Center - diameter / 2, Center - diameter / 2, diameter, diameter));
+                float diameter = FlowTheme.CrestDiameter;
+                FlowTheme.Crest(g, crest, new RectangleF(Center - diameter / 2, Center - diameter / 2, diameter, diameter));
             }
             return bitmap;
         }

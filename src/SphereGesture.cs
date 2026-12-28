@@ -1,6 +1,6 @@
 ﻿using System.Drawing;
 
-namespace BrainResearchDock
+namespace FlowLaunch
 {
     internal enum SphereGestureAction { None, Click, Hold, Drag }
 

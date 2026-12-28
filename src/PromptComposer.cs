@@ -9,38 +9,46 @@ using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 
-namespace BrainResearchDock
+namespace FlowLaunch
 {
     internal sealed class PromptComposer : Form
     {
         private readonly List<PromptTemplate> templates;
-        private readonly ListBox list = new JanusTemplateList();
-        private readonly Panel fields = new Panel { AutoScroll = true, BackColor = JanusTheme.Panel };
-        private readonly Panel fieldBody = new Panel { BackColor = JanusTheme.Panel };
+        private readonly ListBox list = new FlowTemplateList { Tabs=true,MultiColumn=true,ColumnWidth=150,HorizontalScrollbar=true };
+        private readonly ListBox workflows = new FlowTemplateList { Workflows=true };
+        private readonly TextBox templateSearch = new TextBox();
+        private readonly FlowInput templateSearchFrame;
+        private readonly Dictionary<string,List<PromptTemplate>> workflowTemplates = new Dictionary<string,List<PromptTemplate>>(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string,string> selectedTemplates = new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
+        private readonly FlowButton addWorkflow;
+        private List<PromptWorkflows.WorkflowDefinition> library;
+        private bool loadingWorkflows;
+        private readonly Panel fields = new Panel { AutoScroll = true, BackColor = FlowTheme.Panel };
+        private readonly Panel fieldBody = new Panel { BackColor = FlowTheme.Panel };
         private readonly TextBox preview = new TextBox();
         private readonly Label status = new Label();
         private readonly TextBox search = new TextBox();
-        private readonly JanusInput searchFrame;
-        private readonly JanusCard taskCard = new JanusCard { Title = "填写变量", HeaderDivider = false, ProgressHeader = true };
-        private readonly JanusCard previewCard = new JanusCard { Title = "提示词预览", Parchment = true, PreviewHeader = true };
-        private readonly JanusButton previewEdit;
-        private readonly JanusCard settings = new JanusCard();
+        private readonly FlowInput searchFrame;
+        private readonly FlowCard taskCard = new FlowCard { Title = "任务参数", HeaderDivider = false, ProgressHeader = true };
+        private readonly FlowCard previewCard = new FlowCard { Title = "提示词预览", Parchment = true, PreviewHeader = true };
+        private readonly FlowButton previewEdit;
+        private readonly FlowCard settings = new FlowCard();
         private readonly FillingPresetStore presetStore;
-        private readonly JanusSelect presetChoice = new JanusSelect { AccessibleName = "填写预设", Placeholder = "选择填写预设" };
-        private readonly JanusButton presetSave, presetUpdate, presetDelete;
+        private readonly FlowSelect presetChoice = new FlowSelect { AccessibleName = "填写预设", Placeholder = "常用配置" };
+        private readonly FlowButton presetSave, presetUpdate, presetDelete;
         private List<FillingPreset> visiblePresets = new List<FillingPreset>();
         private bool loadingPresets;
-        private readonly JanusSelect pasteKey = new JanusSelect(), sendKey = new JanusSelect();
+        private readonly FlowSelect pasteKey = new FlowSelect(), sendKey = new FlowSelect();
         private readonly NumericUpDown delay = new NumericUpDown();
-        private readonly JanusSelect deliveryClient = new JanusSelect { AccessibleName="投递客户端",Placeholder="选择客户端" };
-        private readonly JanusSelect deliveryProject = new JanusSelect { AccessibleName="目标项目",Placeholder="选择项目" };
-        private readonly JanusButton clientSettings = new JanusButton("客户端设置") { Outline=true };
-        private readonly Label deliveryLabel = new Label { Text="投递目标",TextAlign=ContentAlignment.MiddleLeft,ForeColor=JanusTheme.Muted };
+        private readonly FlowSelect deliveryClient = new FlowSelect { AccessibleName="投递客户端",Placeholder="选择客户端" };
+        private readonly FlowSelect deliveryProject = new FlowSelect { AccessibleName="目标项目",Placeholder="选择项目" };
+        private readonly FlowButton clientSettings = new FlowButton("↗ 客户端设置") { Quiet=true };
+        private readonly Label deliveryLabel = new Label { Text="目标 Agent",TextAlign=ContentAlignment.MiddleLeft,ForeColor=FlowTheme.Muted };
         private List<ClientProfile> clientProfiles;
         private readonly Dictionary<string, TextBox> values = new Dictionary<string, TextBox>();
-        private readonly Dictionary<string, JanusSelect> selectors = new Dictionary<string, JanusSelect>();
+        private readonly Dictionary<string, FlowSelect> selectors = new Dictionary<string, FlowSelect>();
         private readonly List<Label> fieldLabels = new List<Label>();
-        private readonly List<JanusInput> fieldFrames = new List<JanusInput>();
+        private readonly List<FlowInput> fieldFrames = new List<FlowInput>();
         private readonly Dictionary<PromptTemplate, Dictionary<string, string>> drafts = new Dictionary<PromptTemplate, Dictionary<string, string>>();
         private readonly Dictionary<PromptTemplate, string> previews = new Dictionary<PromptTemplate, string>();
         private readonly Image crest;
@@ -53,7 +61,7 @@ namespace BrainResearchDock
         private PromptWorkflows.WorkflowDefinition managedWorkflow;
         private string projectPath;
         private readonly DateTime now = DateTime.Now;
-        private readonly JanusButton back, minimize, maximize, close, manager, tuning, drag, copy, paste, submit;
+        private readonly FlowButton back, minimize, maximize, close, manager, tuning, drag, copy, paste, submit;
         private readonly ToolTip tips = new ToolTip();
         private PromptTemplate current;
         private bool delivering, consumed, rendering, built, layingOutFields, updatingChoices, editingPreview;
@@ -73,13 +81,13 @@ namespace BrainResearchDock
             this.workflowStore = workflowStore;
             this.presetStore = presetStore;
             projectPath = directory ?? templates.Select(t => t.ProjectPath).FirstOrDefault(p => !string.IsNullOrWhiteSpace(p)) ?? group;
-            crest = JanusTheme.LoadCrest();
+            crest = FlowTheme.LoadCrest();
             try { clipboard = Clipboard.ContainsText() ? Clipboard.GetText() : ""; } catch (ExternalException) { clipboard = ""; }
-            Text = "JANUS · " + group + " · 工作流提示词"; AccessibleName = Text;
+            Text = "FlowLaunch · 启流 · " + group; AccessibleName = Text;
             AutoScaleMode = AutoScaleMode.None; FormBorderStyle = FormBorderStyle.None;
-            Size = new Size(P(1120), P(820)); MinimumSize = new Size(P(960), P(720));
-            StartPosition = FormStartPosition.CenterScreen; Font = JanusTheme.Font(10);
-            BackColor = JanusTheme.Background; ForeColor = JanusTheme.Ink; TopMost = false; KeyPreview = true;
+            Size = new Size(P(1180), P(800)); MinimumSize = new Size(P(1000), P(720));
+            StartPosition = FormStartPosition.CenterScreen; Font = FlowTheme.Font(10);
+            BackColor = FlowTheme.Background; ForeColor = FlowTheme.Ink; TopMost = false; KeyPreview = true;
             SetStyle(ControlStyles.OptimizedDoubleBuffer | ControlStyles.AllPaintingInWmPaint | ControlStyles.ResizeRedraw, true);
 
             back = Button("返回工作流", delegate { if (delivering) return; if (managementView != null) { ReturnToFilling(); return; } if (BackRequested != null) BackRequested(this, EventArgs.Empty); else Close(); });
@@ -87,17 +95,17 @@ namespace BrainResearchDock
             back.Outline = true;
             minimize = Button("—", delegate { WindowState = FormWindowState.Minimized; }); minimize.Quiet = true;
             maximize = Button("□", delegate { ToggleMaximize(); }); maximize.Quiet = true;
-            close = Button("×", delegate { Close(); }); close.Quiet = true; close.Font = JanusTheme.Font(17);
+            close = Button("×", delegate { Close(); }); close.Quiet = true; close.Font = FlowTheme.Font(17);
             close.Danger = true;
-            foreach (JanusButton button in new[] { minimize, maximize, close }) button.Caption = true;
+            foreach (FlowButton button in new[] { minimize, maximize, close }) button.Caption = true;
             minimize.AccessibleName = "最小化"; maximize.AccessibleName = "最大化或还原"; close.AccessibleName = "关闭";
-            manager = Button("⚙  管理工作流与提示词", delegate { ManageLibrary(); }); manager.Quiet = true;
-            manager.Font = JanusTheme.Font(9);
+            manager = Button("☷  管理工作流", delegate { ManageLibrary(); }); manager.Quiet = true;
+            manager.Font = FlowTheme.Font(9);
             manager.Outline = true;
-            manager.Surface = JanusTheme.Panel;
-            tuning = Button("⌄  粘贴与发送设置", delegate { ToggleSettings(); }); tuning.Quiet = true;
+            manager.Surface = FlowTheme.Panel;
+            tuning = Button("⚙  设置", delegate { ToggleSettings(); }); tuning.Quiet = true;
             tuning.Outline = true;
-            drag = new JanusButton("↓  拖入 Agent") { Quiet = true };
+            drag = new FlowButton("↓ 拖入") { Quiet = true };
             drag.Outline = drag.DragHint = true;
             drag.MouseDown += delegate(object sender, MouseEventArgs e)
             {
@@ -119,14 +127,20 @@ namespace BrainResearchDock
             tips.SetToolTip(drag, "按住此处，将完整提示词以纯文本拖入目标输入框；不会发送。");
             tips.SetToolTip(back, "返回工作流轮盘");
 
-            search.AccessibleName = "搜索模板";
-            searchFrame = new JanusInput(search) { Search = true }; Controls.Add(searchFrame);
-            JanusTheme.Cue(search, "搜索模板");
-            search.TextChanged += delegate { Filter(search.Text); };
+            search.AccessibleName = "搜索工作流";
+            searchFrame = new FlowInput(search) { Search = true }; Controls.Add(searchFrame);
+            FlowTheme.Cue(search, "搜索工作流…");
+            search.TextChanged += delegate { FilterWorkflows(search.Text); };
+            workflows.AccessibleName="工作流列表";workflows.BackColor=FlowTheme.Sidebar;workflows.ItemHeight=P(40);Controls.Add(workflows);
+            workflows.SelectedIndexChanged+=delegate {if(!loadingWorkflows && workflows.SelectedItem is PromptWorkflows.WorkflowDefinition)SwitchWorkflow((PromptWorkflows.WorkflowDefinition)workflows.SelectedItem);};
+            addWorkflow=Button("+",delegate{ManageLibrary();});addWorkflow.Quiet=true;addWorkflow.AccessibleName="新增或管理工作流";Controls.Add(addWorkflow);
+            templateSearch.AccessibleName="搜索模板";FlowTheme.Cue(templateSearch,"搜索模板…");
+            templateSearchFrame=new FlowInput(templateSearch){Search=true};Controls.Add(templateSearchFrame);
+            templateSearch.TextChanged+=delegate{Filter(templateSearch.Text);};
             list.AccessibleName = "提示词模板";
             list.SelectedIndexChanged += delegate { SelectTemplate(list.SelectedItem as PromptTemplate); };
             Controls.Add(list);
-            fields.AccessibleName = "模板变量"; JanusTheme.Dark(fields);
+            fields.AccessibleName = "模板变量"; FlowTheme.Dark(fields);
             fields.SizeChanged += delegate { LayoutFields(); };
             fields.Controls.Add(fieldBody);
             taskCard.Controls.Add(fields); Controls.Add(taskCard);
@@ -136,7 +150,7 @@ namespace BrainResearchDock
             presetDelete.Danger = true;
             presetSave.Quiet = presetUpdate.Quiet = presetDelete.Quiet = true;
             presetSave.AccentOutline = true; presetUpdate.Outline = presetDelete.Outline = true;
-            presetChoice.Font = JanusTheme.Font(9); presetSave.Font = presetUpdate.Font = presetDelete.Font = JanusTheme.Font(9);
+            presetChoice.Font = FlowTheme.Font(9); presetSave.Font = presetUpdate.Font = presetDelete.Font = FlowTheme.Font(9);
             taskCard.Controls.Add(presetChoice); taskCard.Controls.Add(presetSave); taskCard.Controls.Add(presetUpdate); taskCard.Controls.Add(presetDelete);
             tips.SetToolTip(presetChoice, "选择预设，快速填写当前提示词");
             tips.SetToolTip(presetSave, "新建预设，以非空填写项按顺序用 / 命名");
@@ -151,9 +165,9 @@ namespace BrainResearchDock
                 catch (Exception e) { if (!(e is IOException || e is UnauthorizedAccessException || e is ArgumentException)) throw; ReloadPresets(null); status.Text = e.Message; }
             };
             preview.Multiline = true; preview.AcceptsReturn = true; preview.ScrollBars = ScrollBars.Vertical;
-            preview.BorderStyle = BorderStyle.None; preview.BackColor = JanusTheme.Input; preview.ForeColor = JanusTheme.Ink;
-            preview.Font = JanusTheme.Font(10.5f); preview.AccessibleName = "完整提示词预览，点击展开编辑";
-            JanusScrollbars.Attach(preview);
+            preview.BorderStyle = BorderStyle.None; preview.BackColor = FlowTheme.Preview; preview.ForeColor = FlowTheme.Ink;
+            preview.Font = FlowTheme.Font(10.5f); preview.AccessibleName = "完整提示词预览，点击展开编辑";
+            FlowScrollbars.Attach(preview);
             preview.ReadOnly = true; preview.Cursor = Cursors.Hand;
             preview.MouseClick += delegate(object sender, MouseEventArgs e) { if (e.Button == MouseButtons.Left) EditPreview(); };
             preview.KeyDown += delegate(object sender, KeyEventArgs e) { if (e.KeyCode == Keys.Enter || e.KeyCode == Keys.F2) { e.SuppressKeyPress = true; EditPreview(); } };
@@ -166,9 +180,9 @@ namespace BrainResearchDock
                 previewCard.Detail = preview.Text.Length + " 字符 · 点击展开编辑"; previewCard.Invalidate();
             };
             previewCard.Controls.Add(preview); Controls.Add(previewCard);
-            previewEdit = new JanusButton("点击展开编辑") { Quiet = true, Outline = true, Font = JanusTheme.Font(9), AccessibleName = "展开完整提示词编辑" };
-            previewEdit.Click += delegate { EditPreview(); }; previewCard.Controls.Add(previewEdit);
-            status.Font = JanusTheme.Font(9); status.ForeColor = JanusTheme.Muted; status.TextAlign = ContentAlignment.MiddleRight; status.BackColor = Color.Transparent;
+            previewEdit = new FlowButton("点击展开编辑") { Quiet = true, Outline = true, Font = FlowTheme.Font(9), AccessibleName = "展开完整提示词编辑" };
+            previewEdit.Click += delegate { EditPreview(); }; previewCard.Controls.Add(previewEdit);previewCard.Controls.Add(drag);
+            status.Font = FlowTheme.Font(9); status.ForeColor = FlowTheme.Muted; status.TextAlign = ContentAlignment.MiddleRight; status.BackColor = Color.Transparent;
             status.Text = "点击粘贴后，再选择目标输入框"; Controls.Add(status);
             foreach(Control control in new Control[]{deliveryLabel,deliveryClient,deliveryProject,clientSettings})Controls.Add(control);
             LoadDeliveryTargets();
@@ -184,23 +198,56 @@ namespace BrainResearchDock
                 catch(Exception error){status.Text=error.Message;}
             };
             tips.SetToolTip(deliveryClient,"手动点选保留原有行为；选择客户端后，自动发现、唤起并进入项目选择流程。");
-            tips.SetToolTip(deliveryProject,"项目来自 JANUS 工作流目录；不会把目录说明附加到提示词正文。");
+            tips.SetToolTip(deliveryProject,"项目来自 FlowLaunch 工作流目录；不会把目录说明附加到提示词正文。");
 
             pasteKey.Items.AddRange(new object[] { "Ctrl+V", "Ctrl+Shift+V", "Shift+Insert" }); pasteKey.SelectedIndex = 0;
             sendKey.Items.AddRange(new object[] { "Enter", "Ctrl+Enter", "Shift+Enter", "Alt+Enter" }); sendKey.SelectedIndex = 0;
             delay.Minimum = 100; delay.Maximum = 3000; delay.Increment = 100; delay.Value = 500;
             foreach (Control control in new Control[] { pasteKey, sendKey, delay })
             {
-                control.BackColor = JanusTheme.Input; control.ForeColor = JanusTheme.Ink; control.Font = JanusTheme.Font(9.5f);
-                JanusTheme.Dark(control); settings.Controls.Add(control);
+                control.BackColor = FlowTheme.Input; control.ForeColor = FlowTheme.Ink; control.Font = FlowTheme.Font(9.5f);
+                FlowTheme.Dark(control); settings.Controls.Add(control);
             }
             foreach (string text in new[] { "粘贴按键", "发送按键", "发送前等待 · ms" })
-                settings.Controls.Add(new Label { Text = text, Font = JanusTheme.Font(9), ForeColor = JanusTheme.Muted, AutoSize = false });
+                settings.Controls.Add(new Label { Text = text, Font = FlowTheme.Font(9), ForeColor = FlowTheme.Muted, AutoSize = false });
             settings.Visible = false; Controls.Add(settings);
-            Shown += delegate { Control first = fieldFrames.SelectMany(frame => frame.Controls.Cast<Control>()).FirstOrDefault(control => !(control is JanusButton) && control.Visible && control.CanSelect); if (first != null) first.Focus(); else preview.Focus(); };
-            built = true; Filter(""); PerformLayout();
+            Shown += delegate { Control first = fieldFrames.SelectMany(frame => frame.Controls.Cast<Control>()).FirstOrDefault(control => !(control is FlowButton) && control.Visible && control.CanSelect); if (first != null) first.Focus(); else preview.Focus(); };
+            workflowTemplates[group]=new List<PromptTemplate>(templates);ReloadWorkflows();built = true; Filter(""); PerformLayout();
         }
-        private static int P(int value) { return JanusTheme.P(value); }
+        private static int P(int value) { return FlowTheme.P(value); }
+        private void ReloadWorkflows()
+        {
+            library=workflowStore.Load();
+            if(!library.Any(w=>w.name==group))library.Insert(0,new PromptWorkflows.WorkflowDefinition{name=group,directory=projectPath,templates=new PromptWorkflows.WorkflowTemplate[0]});
+            FilterWorkflows(search.Text);
+        }
+        private void FilterWorkflows(string query)
+        {
+            if(library==null)return;loadingWorkflows=true;
+            try {workflows.BeginUpdate();workflows.Items.Clear();foreach(var w in library.Where(w=>w.name.IndexOf(query,StringComparison.OrdinalIgnoreCase)>=0))workflows.Items.Add(w);
+                for(int i=0;i<workflows.Items.Count;i++)if(((PromptWorkflows.WorkflowDefinition)workflows.Items[i]).name==group){workflows.SelectedIndex=i;break;}
+            }finally{workflows.EndUpdate();loadingWorkflows=false;}
+        }
+        private void SwitchWorkflow(PromptWorkflows.WorkflowDefinition workflow)
+        {
+            if(delivering || managementView!=null || workflow.name==group)return;
+            if(current!=null)selectedTemplates[group]=current.SourceId;
+            SelectTemplate(null);workflowTemplates[group]=new List<PromptTemplate>(templates);
+            group=workflow.name;projectPath=workflowStore.DirectoryFor(workflow);
+            List<PromptTemplate> next;
+            if(!workflowTemplates.TryGetValue(group,out next)) {
+                next=workflowStore.Templates(library).Where(t=>t.Tags.Contains(group)).ToList();
+                foreach(var template in next) {
+                    var old=drafts.Keys.FirstOrDefault(t=>t.SourceId==template.SourceId && t.Tags.Intersect(template.Tags).Any() && t.Content==template.Content);
+                    if(old!=null){drafts[template]=new Dictionary<string,string>(drafts[old]);if(previews.ContainsKey(old))previews[template]=previews[old];}
+                }
+            }
+            templates.Clear();templates.AddRange(next);workflowTemplates[group]=new List<PromptTemplate>(next);
+            consumed=false;templateSearch.Text="";Filter("");
+            string selected;if(selectedTemplates.TryGetValue(group,out selected))for(int i=0;i<list.Items.Count;i++)if(((PromptTemplate)list.Items[i]).SourceId==selected){list.SelectedIndex=i;break;}
+            deliveryProject.SelectedIndex=-1;LoadDeliveryTargets();Text="FlowLaunch · 启流 · "+group;AccessibleName=Text;
+            PerformLayout();Invalidate();
+        }
         private void LoadDeliveryTargets()
         {
             string selected=(deliveryClient.SelectedItem as ClientProfile)==null?null:((ClientProfile)deliveryClient.SelectedItem).id;
@@ -208,17 +255,21 @@ namespace BrainResearchDock
             try { clientProfiles=ClientProfileStore.Default.Load();deliveryClient.Items.AddRange(clientProfiles.Cast<object>().ToArray()); }
             catch(Exception error){clientProfiles=new List<ClientProfile>();status.Text="客户端设置读取失败："+error.Message;}
             deliveryClient.SelectedIndex=selected==null?0:Math.Max(0,clientProfiles.FindIndex(p=>p.id==selected)+1);
-            string previous=(deliveryProject.SelectedItem as DeliveryProject)==null?projectPath:((DeliveryProject)deliveryProject.SelectedItem).Path;
+            var previousProject=deliveryProject.SelectedItem as DeliveryProject;
+            string previous=previousProject==null?projectPath:previousProject.Path;
+            string previousName=previousProject==null?group:previousProject.Name;
             deliveryProject.SelectedIndex=-1;deliveryProject.Items.Clear();
             foreach(var workflow in workflowStore.Load())deliveryProject.Items.Add(new DeliveryProject {Name=workflow.name,Path=workflowStore.DirectoryFor(workflow)});
             if(!deliveryProject.Items.Cast<DeliveryProject>().Any(p=>string.Equals(p.Path,projectPath,StringComparison.OrdinalIgnoreCase)))deliveryProject.Items.Add(new DeliveryProject {Name=group,Path=projectPath});
-            deliveryProject.SelectedIndex=deliveryProject.Items.Cast<DeliveryProject>().ToList().FindIndex(p=>string.Equals(p.Path,previous,StringComparison.OrdinalIgnoreCase));
+            var projects=deliveryProject.Items.Cast<DeliveryProject>().ToList();
+            deliveryProject.SelectedIndex=projects.FindIndex(p=>string.Equals(p.Name,previousName,StringComparison.OrdinalIgnoreCase) && string.Equals(p.Path,previous,StringComparison.OrdinalIgnoreCase));
+            if(deliveryProject.SelectedIndex<0)deliveryProject.SelectedIndex=projects.FindIndex(p=>string.Equals(p.Path,previous,StringComparison.OrdinalIgnoreCase));
             if(deliveryProject.SelectedIndex<0 && deliveryProject.Items.Count>0)deliveryProject.SelectedIndex=0;
             deliveryProject.Enabled=deliveryClient.SelectedItem is ClientProfile;
         }
-        private static JanusButton Button(string text, EventHandler action)
+        private static FlowButton Button(string text, EventHandler action)
         {
-            JanusButton button = new JanusButton(text); button.Click += action; return button;
+            FlowButton button = new FlowButton(text); button.Click += action; return button;
         }
         private void ToggleMaximize()
         {
@@ -252,10 +303,10 @@ namespace BrainResearchDock
                 managementView = view;
                 foreach (Control control in fillingVisibility.Keys)
                     if (control != back && control != minimize && control != maximize && control != close) control.Hide();
-                managementHost = new Panel { BackColor = JanusTheme.Background };
+                managementHost = new Panel { BackColor = FlowTheme.Background };
                 Controls.Add(managementHost);
                 view.ReturnRequested += delegate { ReturnToFilling(); };
-                back.Text = "返回填写"; Text = "JANUS · 工作流与提示词管理"; AccessibleName = Text;
+                back.Text = "返回填写"; Text = "FlowLaunch · 启流 · 工作流与提示词管理"; AccessibleName = Text;
                 PerformLayout(); view.Embed(managementHost); managementHost.BringToFront(); Invalidate();
             }
             catch (Exception e) { RestoreFillingView(); MessageBox.Show(this, e.Message, "管理工作流与提示词"); }
@@ -287,8 +338,9 @@ namespace BrainResearchDock
             string preferred = managedWorkflow == null ? group : managedWorkflow.name;
             var workflow = definitions.FirstOrDefault(w => w.name == preferred) ?? definitions.FirstOrDefault();
             var next = workflow == null ? new List<PromptTemplate>() : workflowStore.Templates(definitions).Where(t => t.Tags.Contains(workflow.name)).ToList();
-            current = null; templates.Clear(); templates.AddRange(next); drafts.Clear(); previews.Clear();
-            group = workflow == null ? "JANUS" : workflow.name; projectPath = workflow == null ? workflowStore.Root : workflowStore.DirectoryFor(workflow);
+            current = null; templates.Clear(); templates.AddRange(next); workflowTemplates.Clear();
+            group = workflow == null ? "FlowLaunch" : workflow.name; projectPath = workflow == null ? workflowStore.Root : workflowStore.DirectoryFor(workflow);
+            workflowTemplates[group]=new List<PromptTemplate>(templates);ReloadWorkflows();
             LoadDeliveryTargets();
             foreach (var template in next)
             {
@@ -299,11 +351,11 @@ namespace BrainResearchDock
                 string generated = Expand(old.Content, input, clipboard, now, old.Variables).Replace("\r\n", "\n").Replace("\n", "\r\n");
                 if (old.Content.Replace("\r\n", "\n") == template.Content.Replace("\r\n", "\n") && previousPreviews.TryGetValue(old, out saved) && saved != generated) previews[template] = saved;
             }
-            Filter(search.Text);
+            Filter(templateSearch.Text);
             var selected = previousCurrent == null ? null : next.FirstOrDefault(t => previousCurrent.SourceId != null ? t.SourceId == previousCurrent.SourceId : t.Name == previousCurrent.Name);
             if (selected != null)
             {
-                if (!list.Items.Contains(selected)) search.Text = "";
+                if (!list.Items.Contains(selected)) templateSearch.Text = "";
                 list.SelectedItem = selected;
             }
             if (presetId != null && previousGroup == group && previousCurrent != null && current != null && previousCurrent.SourceId == current.SourceId) ReloadPresets(presetId);
@@ -316,78 +368,56 @@ namespace BrainResearchDock
             managementView = null; managedWorkflow = null;
             if (fillingVisibility != null) foreach (var pair in fillingVisibility) if (!pair.Key.IsDisposed) pair.Key.Visible = pair.Value;
             fillingVisibility = null;
-            back.Text = "返回工作流"; Text = "JANUS · " + group + " · 工作流提示词"; AccessibleName = Text;
+            back.Text = "返回工作流"; Text = "FlowLaunch · 启流 · " + group; AccessibleName = Text;
             PerformLayout(); Invalidate(); preview.Focus();
         }
         private void ToggleSettings()
         {
-            settings.Visible = !settings.Visible; tuning.Text = (settings.Visible ? "⌃" : "⌄") + "  粘贴与发送设置";
+            settings.Visible = !settings.Visible; tuning.Text = "⚙  设置";
             if (settings.Visible) settings.BringToFront();
         }
         protected override void OnLayout(LayoutEventArgs e)
         {
             base.OnLayout(e);
-            if (!built || disposingComposer || Disposing || IsDisposed || ClientSize.Width < P(400)) return;
-            int width = ClientSize.Width, height = ClientSize.Height;
-            if (managementHost != null) managementHost.Bounds = new Rectangle(P(1), P(72), width - P(2), height - P(73));
-            back.Bounds = new Rectangle(width - P(322), P(20), P(154), P(32));
-            minimize.Bounds = new Rectangle(width - P(154), P(16), P(40), P(40));
-            maximize.Bounds = new Rectangle(width - P(108), P(16), P(40), P(40));
-            close.Bounds = new Rectangle(width - P(62), P(16), P(40), P(40));
-            searchFrame.Bounds = new Rectangle(P(24), P(92), P(218), P(38));
-            list.Bounds = new Rectangle(P(21), P(144), P(224), Math.Max(P(80), height - P(256)));
-            int footerTop = height - P(104), footerY = footerTop + (P(104) - P(36)) / 2;
-            manager.Bounds = new Rectangle(P(24), footerY, P(213), P(36));
-            int left = P(266), contentWidth = width - left - P(21), bodyHeight = height - P(194);
-            bodyHeight-=P(54);
-            int targetTop=height-P(158);
-            deliveryLabel.Bounds=new Rectangle(left,targetTop,P(70),P(36));
-            deliveryClient.Bounds=new Rectangle(deliveryLabel.Right+P(8),targetTop,P(190),P(36));
-            clientSettings.Bounds=new Rectangle(width-P(145),targetTop,P(121),P(36));
-            deliveryProject.Bounds=new Rectangle(deliveryClient.Right+P(12),targetTop,Math.Max(P(100),clientSettings.Left-deliveryClient.Right-P(24)),P(36));
-            int inputHeight = MeasureFields(Math.Max(1, contentWidth - P(44))).Height;
-            int desiredTopHeight = P(140) + inputHeight;
-            int previewReserve = fieldFrames.All(frame => !frame.Editor.Multiline) && desiredTopHeight <= bodyHeight - P(176) ? P(176) : P(234);
-            int topHeight = fieldFrames.Count == 0 ? P(150) : Math.Min(Math.Min((int)(bodyHeight * .68), bodyHeight - previewReserve), Math.Max(P(180), desiredTopHeight));
-            taskCard.Bounds = new Rectangle(left, P(80), contentWidth, topHeight);
-            presetDelete.Bounds = new Rectangle(taskCard.Width - P(84), P(66), P(62), P(38));
-            presetUpdate.Bounds = new Rectangle(presetDelete.Left - P(94), P(66), P(86), P(38));
-            presetSave.Bounds = new Rectangle(presetUpdate.Left - P(94), P(66), P(86), P(38));
-            presetChoice.Bounds = new Rectangle(P(22), P(66), presetSave.Left - P(30), P(38));
-            previewCard.Bounds = new Rectangle(left, taskCard.Bottom + P(12), contentWidth, bodyHeight - topHeight - P(12));
-            int fieldsTop = fieldFrames.Count == 0 ? P(68) : P(120);
-            fields.Bounds = new Rectangle(P(22), fieldsTop, contentWidth - P(44), Math.Max(P(40), topHeight - fieldsTop - P(20)));
-            previewEdit.Bounds = new Rectangle(contentWidth - P(142), P(13), P(120), P(32));
-            preview.Bounds = new Rectangle(P(38), P(89), Math.Max(P(50), contentWidth - P(76)), Math.Max(P(30), previewCard.Height - P(125)));
-            tuning.Bounds = new Rectangle(left, footerY, P(198), P(36));
-            drag.Bounds = new Rectangle(tuning.Right + P(12), footerY, P(137), P(36));
-            paste.Bounds = new Rectangle(width - P(176), footerY, P(152), P(36));
-            submit.Bounds = new Rectangle(paste.Left - P(156), footerY, P(144), P(36));
-            copy.Bounds = new Rectangle(submit.Left - P(85), footerY, P(73), P(36));
-            // At smaller widths the drag affordance moves above the settings edge,
-            // keeping all three output actions at their normal readable size.
-            if (drag.Right + P(15) > copy.Left)
-            {
-                tuning.Width = P(148); tuning.Text = settings.Visible ? "⌃  粘贴设置" : "⌄  粘贴设置";
-                drag.Bounds = new Rectangle(tuning.Right + P(6), footerY, Math.Max(P(90), copy.Left - tuning.Right - P(18)), P(36));
-                drag.Text = "↓ 拖入";
-            }
-            else { tuning.Text = (settings.Visible ? "⌃" : "⌄") + "  粘贴与发送设置"; drag.Text = "↓  拖入 Agent"; }
-            status.Bounds = new Rectangle(left, height - P(28), contentWidth, P(18));
-            settings.Bounds = new Rectangle(left, footerY - P(118), Math.Min(contentWidth, P(580)), P(104));
-            int optionWidth = (settings.Width - P(64)) / 3;
-            for (int i = 0; i < 3; i++)
-            {
-                settings.Controls[i].Bounds = new Rectangle(P(20) + i * (optionWidth + P(12)), P(47), optionWidth, P(34));
-                settings.Controls[i + 3].Bounds = new Rectangle(P(20) + i * (optionWidth + P(12)), P(17), optionWidth, P(24));
-            }
+            if(!built || disposingComposer || Disposing || IsDisposed || ClientSize.Width<P(400))return;
+            int width=ClientSize.Width,height=ClientSize.Height,left=P(244),contentWidth=width-left-P(22);
+            bool narrow=width<P(1160);int footerHeight=P(narrow?136:102),footerTop=height-footerHeight;
+            if(managementHost!=null)managementHost.Bounds=new Rectangle(P(1),P(116),width-P(2),height-P(117));
+            minimize.Bounds=new Rectangle(width-P(122),P(3),P(36),P(28));maximize.Bounds=new Rectangle(width-P(84),P(3),P(36),P(28));close.Bounds=new Rectangle(width-P(46),P(3),P(36),P(28));
+            back.Bounds=new Rectangle(width-P(176),P(58),P(154),P(32));
+            searchFrame.Bounds=new Rectangle(P(16),P(124),P(192),P(34));
+            workflows.Bounds=new Rectangle(P(12),P(198),P(204),Math.Max(P(80),height-P(304)));
+            addWorkflow.Bounds=new Rectangle(P(181),P(169),P(28),P(26));
+            manager.Bounds=new Rectangle(P(16),height-P(91),P(192),P(34));tuning.Bounds=new Rectangle(P(16),height-P(50),P(192),P(34));
+            list.Bounds=new Rectangle(left,P(137),Math.Max(P(160),contentWidth-P(175)),P(list.Items.Count*150>Math.Max(160,(contentWidth-P(175))/FlowTheme.Scale)?56:42));list.ItemHeight=P(38);list.ColumnWidth=P(150);
+            templateSearchFrame.Bounds=new Rectangle(width-P(177),P(140),P(155),P(32));
+            int bodyHeight=footerTop-P(196)-P(14),inputHeight=MeasureFields(Math.Max(1,contentWidth-P(40))).Height;
+            int desired=P(84)+inputHeight,previewReserve=P(190);
+            int topHeight=Math.Min(Math.Max(P(168),desired),Math.Max(P(168),bodyHeight-previewReserve-P(16)));
+            taskCard.Bounds=new Rectangle(left,P(196),contentWidth,topHeight);
+            int toolY=P(15),toolH=P(30);
+            presetDelete.Bounds=new Rectangle(taskCard.Width-P(58),toolY,P(42),toolH);
+            presetUpdate.Bounds=new Rectangle(presetDelete.Left-P(54),toolY,P(48),toolH);presetUpdate.Text="更新";
+            presetSave.Bounds=new Rectangle(presetUpdate.Left-P(90),toolY,P(84),toolH);
+            int presetWidth=Math.Min(P(180),Math.Max(P(120),taskCard.Width-P(550)));
+            presetChoice.Bounds=new Rectangle(presetSave.Left-presetWidth-P(8),toolY,presetWidth,toolH);
+            int fieldsTop=P(68);fields.Bounds=new Rectangle(P(20),fieldsTop,contentWidth-P(40),Math.Max(P(40),topHeight-fieldsTop-P(16)));
+            previewCard.Bounds=new Rectangle(left,taskCard.Bottom+P(16),contentWidth,Math.Max(P(145),bodyHeight-topHeight-P(16)));
+            previewEdit.Bounds=new Rectangle(contentWidth-P(112),P(15),P(94),P(30));previewEdit.Text="展开编辑";
+            drag.Bounds=new Rectangle(previewEdit.Left-P(88),P(15),P(80),P(30));
+            preview.Bounds=new Rectangle(P(32),P(74),contentWidth-P(64),Math.Max(P(45),previewCard.Height-P(100)));
+            int targetY=footerTop+P(32),actionY=narrow?footerTop+P(74):targetY;
+            deliveryLabel.Bounds=new Rectangle(left,footerTop+P(8),P(120),P(20));
+            deliveryClient.Bounds=new Rectangle(left,targetY,P(122),P(32));
+            deliveryProject.Bounds=new Rectangle(deliveryClient.Right+P(12),targetY,P(152),P(32));
+            clientSettings.Bounds=new Rectangle(deliveryProject.Right+P(10),targetY,P(104),P(32));
+            paste.Bounds=new Rectangle(width-P(166),actionY,P(144),P(36));submit.Bounds=new Rectangle(paste.Left-P(146),actionY,P(136),P(36));copy.Bounds=new Rectangle(submit.Left-P(78),actionY,P(68),P(36));
+            status.Bounds=new Rectangle(left,height-P(26),Math.Max(P(100),contentWidth-P(10)),P(16));status.TextAlign=ContentAlignment.MiddleLeft;
+            settings.Bounds=new Rectangle(P(232),height-P(236),Math.Min(P(580),width-P(254)),P(126));
+            int optionWidth=(settings.Width-P(64))/3;
+            for(int i=0;i<3;i++){settings.Controls[i].Bounds=new Rectangle(P(20)+i*(optionWidth+P(12)),P(56),optionWidth,P(34));settings.Controls[i+3].Bounds=new Rectangle(P(20)+i*(optionWidth+P(12)),P(22),optionWidth,P(24));}
             LayoutFields();
-            if (Width > 0 && Height > 0)
-            {
-                Region previous = Region;
-                using (GraphicsPath path = JanusTheme.Round(new RectangleF(0, 0, Width, Height), WindowState == FormWindowState.Maximized ? 0 : P(12))) Region = new Region(path);
-                if (previous != null) previous.Dispose();
-            }
+            if(Width>0 && Height>0){Region old=Region;using(var path=FlowTheme.Round(new RectangleF(0,0,Width,Height),WindowState==FormWindowState.Maximized?0:P(9)))Region=new Region(path);if(old!=null)old.Dispose();}
         }
         private sealed class FieldPlacement
         {
@@ -416,13 +446,13 @@ namespace BrainResearchDock
         {
             var result = new FieldLayout { Width = width };
             if (fieldFrames.Count == 0) return result;
-            int columnGap = P(16), labelGap = P(12), rowGap = P(14);
+            int columnGap = P(20), labelGap = P(12), rowGap = P(12);
             bool columns = width >= P(700);
             int columnWidth = (width - columnGap) / 2;
-            int inlineLimit = Math.Min(P(112), (columns ? columnWidth : width) - P(168) - labelGap);
+            int inlineLimit = Math.Min(P(columns ? 150 : 112), (columns ? columnWidth : width) - P(168) - labelGap);
             var rows = new List<int[]>();
             Func<int, bool> canPair = index => index < fieldFrames.Count && !fieldFrames[index].Editor.Multiline
-                && selectors.ContainsKey(fieldFrames[index].Editor.AccessibleName) && LabelWidth(index) <= inlineLimit;
+                && LabelWidth(index) <= inlineLimit;
             for (int i = 0; i < fieldFrames.Count;)
             {
                 if (columns && canPair(i) && canPair(i + 1)) { rows.Add(new[] { i, i + 1 }); i += 2; }
@@ -444,7 +474,7 @@ namespace BrainResearchDock
                     int index = row[side], left = side == 0 ? 0 : columnWidth + columnGap;
                     int cellWidth = row.Length == 1 ? width : side == 0 ? columnWidth : width - left;
                     bool stacked = fieldFrames[index].Editor.Multiline || LabelWidth(index) > inlineLimit;
-                    int inputHeight = P(fieldFrames[index].Editor.Multiline ? 72 : 38);
+                    int inputHeight = P(fieldFrames[index].Editor.Multiline ? 54 : 36);
                     var item = new FieldPlacement { Index = index, Stacked = stacked };
                     if (stacked)
                     {
@@ -491,39 +521,38 @@ namespace BrainResearchDock
         protected override void OnPaint(PaintEventArgs e)
         {
             if(disposingComposer || Disposing || IsDisposed)return;
-            Graphics g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias;
-            Rectangle rect = ClientRectangle;
-            if (rect.Width <= 0 || rect.Height <= 0) return;
-            using (var fill = new SolidBrush(JanusTheme.Background)) g.FillRectangle(fill, rect);
-            using (SolidBrush sidebar = new SolidBrush(JanusTheme.Panel)) g.FillRectangle(sidebar, P(1), P(72), P(252), Height - P(73));
-            using (Pen line = new Pen(JanusTheme.Divider))
-            {
-                if (managementView == null) g.DrawLine(line, P(253), P(1), P(253), Height - P(1));
-                g.DrawLine(line, P(1), Height - P(104), Width - P(1), Height - P(104));
-                g.DrawLine(line, P(1), P(70), Width - P(1), P(70));
-                g.DrawLine(line, Width - P(161), P(24), Width - P(161), P(48));
+            var g=e.Graphics;g.SmoothingMode=SmoothingMode.AntiAlias;g.Clear(FlowTheme.Background);
+            using(var sidebar=new SolidBrush(FlowTheme.Sidebar))g.FillRectangle(sidebar,P(1),P(32),P(223),Height-P(33));
+            bool narrow=ClientSize.Width<P(1160);int footerTop=Height-P(narrow?136:102);
+            using(var white=new SolidBrush(FlowTheme.Panel))g.FillRectangle(white,P(225),footerTop,Width-P(226),Height-footerTop-P(1));
+            using(var pen=new Pen(FlowTheme.Divider)) {
+                g.DrawLine(pen,P(224),P(32),P(224),Height-P(1));g.DrawLine(pen,P(1),P(32),Width-P(1),P(32));
+                g.DrawLine(pen,P(16),P(112),P(208),P(112));g.DrawLine(pen,P(16),Height-P(104),P(208),Height-P(104));
+                g.DrawLine(pen,P(244),P(180),Width-P(22),P(180));g.DrawLine(pen,P(225),footerTop,Width-P(1),footerTop);
             }
-            JanusTheme.Crest(g, crest, new RectangleF(P(24), P(14), P(44), P(44)));
-            using (Font brand = new Font("Segoe UI", 18, FontStyle.Regular))
-                JanusTheme.Text(g, "J A N U S", brand, JanusTheme.GoldLight, new Rectangle(P(81), P(8), P(155), P(31)), ContentAlignment.MiddleLeft);
-            using (Font subtitle = JanusTheme.Font(9))
-                JanusTheme.Text(g, managementView == null ? "工作流提示词" : "工作流与提示词管理", subtitle, JanusTheme.Muted, new Rectangle(P(82), P(37), P(160), P(22)), ContentAlignment.MiddleLeft);
-            int contextX = P(266), contextWidth = back.Left - contextX - P(22);
-            if (contextWidth > P(70) && managementView == null)
-            {
-                using (Font title = JanusTheme.Font(13, FontStyle.Bold))
-                    JanusTheme.Text(g, group, title, JanusTheme.Ink, new Rectangle(contextX, P(16), contextWidth, P(40)), ContentAlignment.MiddleLeft);
+            FlowTheme.Crest(g,crest,new RectangleF(P(9),P(6),P(20),P(20)));
+            using(var font=FlowTheme.Font(8.5f))FlowTheme.Text(g,"FlowLaunch · 启流",font,FlowTheme.Ink,new Rectangle(P(34),P(2),P(260),P(28)),ContentAlignment.MiddleLeft);
+            FlowTheme.Crest(g,crest,new RectangleF(P(17),P(53),P(38),P(43)));
+            using(var font=FlowTheme.Font(11,FontStyle.Bold))FlowTheme.Text(g,"FlowLaunch",font,FlowTheme.Ink,new Rectangle(P(60),P(55),P(145),P(24)),ContentAlignment.MiddleLeft);
+            using(var font=FlowTheme.Font(8.5f)){FlowTheme.Text(g,"启流",font,FlowTheme.Muted,new Rectangle(P(61),P(79),P(76),P(20)),ContentAlignment.MiddleLeft);FlowTheme.Text(g,"v"+PromptToolProgram.Version,font,FlowTheme.Muted,new Rectangle(P(150),P(81),P(60),P(18)),ContentAlignment.MiddleRight);FlowTheme.Text(g,"我的工作流",font,FlowTheme.Muted,new Rectangle(P(22),P(169),P(130),P(26)),ContentAlignment.MiddleLeft);}
+            if(managementView==null) {
+                using(var font=FlowTheme.Font(14,FontStyle.Bold))FlowTheme.Text(g,group,font,FlowTheme.Ink,new Rectangle(P(244),P(56),Math.Max(P(100),back.Left-P(266)),P(30)),ContentAlignment.MiddleLeft);
+                using(var font=FlowTheme.Font(9))FlowTheme.Text(g,"准备好参数，开始下一次探索",font,FlowTheme.Muted,new Rectangle(P(244),P(91),Width-P(280),P(25)),ContentAlignment.MiddleLeft);
+                using(var font=FlowTheme.Font(8.5f)){
+                    FlowTheme.Text(g,"目标项目",font,FlowTheme.Muted,new Rectangle(deliveryProject.Left,footerTop+P(8),P(140),P(20)),ContentAlignment.MiddleLeft);
+                    FlowTheme.Text(g,"请先检查预览内容",font,FlowTheme.Muted,new Rectangle(copy.Left,narrow?footerTop+P(8):copy.Top-P(25),Width-copy.Left-P(22),P(20)),ContentAlignment.MiddleRight);
+                }
             }
-            using (GraphicsPath border = JanusTheme.Round(new RectangleF(0, 0, Width - 1f, Height - 1f), P(12)))
-            using (Pen pen = new Pen(JanusTheme.WindowBorder)) g.DrawPath(pen, border);
+            if(managementView!=null)using(var font=FlowTheme.Font(13,FontStyle.Bold))FlowTheme.Text(g,"工作流与提示词管理",font,FlowTheme.Ink,new Rectangle(P(244),P(57),Width-P(440),P(38)),ContentAlignment.MiddleLeft);
+            using(var path=FlowTheme.Round(new RectangleF(0,0,Width-1f,Height-1f),P(9)))using(var pen=new Pen(FlowTheme.WindowBorder))g.DrawPath(pen,path);
             base.OnPaint(e);
         }
         protected override void OnMouseDown(MouseEventArgs e)
         {
-            if (e.Button == MouseButtons.Left && e.Y < P(70)) { ReleaseCapture(); SendMessage(Handle, 0xA1, new IntPtr(2), IntPtr.Zero); }
+            if (e.Button == MouseButtons.Left && e.Y < P(32)) { ReleaseCapture(); SendMessage(Handle, 0xA1, new IntPtr(2), IntPtr.Zero); }
             base.OnMouseDown(e);
         }
-        protected override void OnMouseDoubleClick(MouseEventArgs e) { if (e.Y < P(70)) ToggleMaximize(); base.OnMouseDoubleClick(e); }
+        protected override void OnMouseDoubleClick(MouseEventArgs e) { if (e.Y < P(32)) ToggleMaximize(); base.OnMouseDoubleClick(e); }
         protected override void WndProc(ref Message message)
         {
             base.WndProc(ref message);
@@ -562,7 +591,7 @@ namespace BrainResearchDock
             else
             {
                 taskCard.Detail = templates.Count == 0 ? "暂无提示词，请先新增" : "未找到匹配模板";
-                if (templates.Count == 0) status.Text = "暂无提示词。点击左下角“管理工作流与提示词”即可新增。";
+                if (templates.Count == 0) status.Text = "暂无提示词。点击左下角“管理工作流”即可新增。";
             }
         }
         private void SelectTemplate(PromptTemplate template)
@@ -582,15 +611,15 @@ namespace BrainResearchDock
             foreach (string name in Variables.Matches(template.Content).Cast<Match>().Select(m => m.Groups[1].Value.Trim()).Distinct())
             {
                 if (name == "clipboard" || name == "date" || name == "time") continue;
-                Label label = new JanusFieldLabel { Text = name, Font = JanusTheme.Font(9.5f), ForeColor = JanusTheme.Secondary, TextAlign = ContentAlignment.MiddleLeft,
+                Label label = new FlowFieldLabel { Text = name, Font = FlowTheme.Font(9.5f), ForeColor = FlowTheme.Secondary, TextAlign = ContentAlignment.MiddleLeft,
                     AutoEllipsis = false, UseMnemonic = false, UseCompatibleTextRendering = true, BackColor = Color.Transparent, Margin = Padding.Empty, AccessibleName = name };
                 TextBox editor = new TextBox { Multiline = Regex.IsMatch(name, "输入|目标|要求|约束|证据|记录|描述|内容|交接|疑问"), AcceptsReturn = true, AccessibleName = name };
-                JanusTheme.Cue(editor, "填写" + name);
+                FlowTheme.Cue(editor, "填写" + name);
                 if (editor.Multiline) editor.ScrollBars = ScrollBars.Vertical;
                 Dictionary<string, string> draft;
                 bool hasDraft = drafts.TryGetValue(template, out draft) && draft.ContainsKey(name);
                 if (hasDraft) editor.Text = draft[name];
-                JanusInput frame = new JanusInput(editor);
+                FlowInput frame = new FlowInput(editor);
                 VariableDefinition definition;
                 if (template.Variables != null && template.Variables.TryGetValue(name, out definition))
                 {
@@ -598,7 +627,7 @@ namespace BrainResearchDock
                     if (definition.IsSelect)
                     {
                         editor.Multiline = false; editor.Visible = false;
-                        JanusSelect choice = new JanusSelect { Font = editor.Font, AccessibleName = name };
+                        FlowSelect choice = new FlowSelect { Font = editor.Font, AccessibleName = name };
                         choice.Items.AddRange(SelectOptions(definition, definition.options ?? new string[0]).Cast<object>().ToArray());
                         string value = hasDraft ? editor.Text : definition.@default ?? (definition.optional ? "" : null);
                         choice.SelectedIndex = value == null ? -1 : choice.Items.IndexOf(value);
@@ -615,7 +644,7 @@ namespace BrainResearchDock
                 editor.TextChanged += delegate { if (!updatingChoices) { RefreshDependentChoices(name); Render(); } };
                 fieldBody.Controls.Add(label); fieldBody.Controls.Add(frame); tips.SetToolTip(label, name);
             }
-            if (values.Count == 0) fieldBody.Controls.Add(new Label { Text = "此模板无需填写变量，可直接预览或投递。", AutoSize = true, ForeColor = JanusTheme.Muted, Location = new Point(0, P(12)) });
+            if (values.Count == 0) fieldBody.Controls.Add(new Label { Text = "此模板无需填写变量，可直接预览或投递。", AutoSize = true, ForeColor = FlowTheme.Muted, Location = new Point(0, P(12)) });
             updatingChoices = false; RefreshDependentChoices(null);
             presetChoice.Visible = presetSave.Visible = presetUpdate.Visible = presetDelete.Visible = values.Count > 0;
             fields.ResumeLayout(); PerformLayout(); LayoutFields(); Render();
@@ -820,7 +849,7 @@ namespace BrainResearchDock
             preview.Text = Expand(current.Content, values.ToDictionary(v => v.Key, v => v.Value.Text), clipboard, now, current.Variables).Replace("\r\n", "\n").Replace("\n", "\r\n");
             rendering = false;
             var required = values.Where(pair => current.Variables == null || !current.Variables.ContainsKey(pair.Key) || !current.Variables[pair.Key].optional).ToArray();
-            taskCard.Title = "填写变量" + (required.Length == 0 ? "" : " · " + required.Count(v => !string.IsNullOrWhiteSpace(v.Value.Text)) + "/" + required.Length);
+            taskCard.Title = "任务参数" + (required.Length == 0 ? "" : " · " + required.Count(v => !string.IsNullOrWhiteSpace(v.Value.Text)) + "/" + required.Length);
             taskCard.Detail = "";
             taskCard.Invalidate();
         }
@@ -888,31 +917,31 @@ namespace BrainResearchDock
     {
         private readonly TextBox editor;
         internal string EditedText { get { return editor.Text; } }
-        internal PreviewEditor(string text, int selectionStart = 0, string title = "JANUS · 编辑完整提示词", string hint = "编辑完整正文，完成后回填预览。Ctrl+Enter 完成 · Esc 取消")
+        internal PreviewEditor(string text, int selectionStart = 0, string title = "FlowLaunch · 编辑完整提示词", string hint = "编辑完整正文，完成后回填预览。Ctrl+Enter 完成 · Esc 取消")
         {
             Text = title; AccessibleName = Text;
-            JanusTheme.DarkWindow(this);
-            BackColor = JanusTheme.Background; ForeColor = JanusTheme.Ink; Font = JanusTheme.Font(10);
+            FlowTheme.DarkWindow(this);
+            BackColor = FlowTheme.Background; ForeColor = FlowTheme.Ink; Font = FlowTheme.Font(10);
             StartPosition = FormStartPosition.CenterParent; TopMost = false; KeyPreview = true;
             Rectangle area = Screen.FromPoint(Cursor.Position).WorkingArea;
-            Size = new Size(Math.Min(JanusTheme.P(1160), area.Width - 40), Math.Min(JanusTheme.P(900), area.Height - 50));
-            MinimumSize = new Size(JanusTheme.P(640), JanusTheme.P(440));
-            var layout = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(JanusTheme.P(20)), ColumnCount = 1, RowCount = 3 };
-            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, JanusTheme.P(34)));
+            Size = new Size(Math.Min(FlowTheme.P(1160), area.Width - 40), Math.Min(FlowTheme.P(900), area.Height - 50));
+            MinimumSize = new Size(FlowTheme.P(640), FlowTheme.P(440));
+            var layout = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(FlowTheme.P(20)), ColumnCount = 1, RowCount = 3 };
+            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, FlowTheme.P(34)));
             layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, JanusTheme.P(58)));
+            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, FlowTheme.P(58)));
             Controls.Add(layout);
             layout.Controls.Add(new Label { Text = hint, Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft });
             editor = new TextBox { Text = text, Multiline = true, AcceptsReturn = true, AcceptsTab = true, ScrollBars = ScrollBars.Vertical,
-                Dock = DockStyle.None, Font = JanusTheme.Font(11), BackColor = JanusTheme.Input, ForeColor = JanusTheme.Ink,
+                Dock = DockStyle.None, Font = FlowTheme.Font(11), BackColor = FlowTheme.Input, ForeColor = FlowTheme.Ink,
                 BorderStyle = BorderStyle.FixedSingle, AccessibleName = "完整提示词编辑区", MaxLength = 0 };
-            var editingFrame = new JanusInput(editor) { Dock = DockStyle.Fill, Expandable = false, EditorPadding = new Padding(JanusTheme.P(16), JanusTheme.P(14), JanusTheme.P(16), JanusTheme.P(14)) };
-            editor.Font = JanusTheme.Font(11); layout.Controls.Add(editingFrame);
-            JanusScrollbars.Attach(editor);
-            var footer = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.RightToLeft, Padding = new Padding(0, JanusTheme.P(12), 0, 0) };
-            var apply = new JanusButton("完成编辑") { Primary = true, DialogResult = DialogResult.OK, Size = new Size(JanusTheme.P(130), JanusTheme.P(40)) };
-            var cancel = new JanusButton("取消") { DialogResult = DialogResult.Cancel, Size = apply.Size };
-            apply.Margin = cancel.Margin = new Padding(JanusTheme.P(12), 0, 0, 0);
+            var editingFrame = new FlowInput(editor) { Dock = DockStyle.Fill, Expandable = false, EditorPadding = new Padding(FlowTheme.P(16), FlowTheme.P(14), FlowTheme.P(16), FlowTheme.P(14)) };
+            editor.Font = FlowTheme.Font(11); layout.Controls.Add(editingFrame);
+            FlowScrollbars.Attach(editor);
+            var footer = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.RightToLeft, Padding = new Padding(0, FlowTheme.P(12), 0, 0) };
+            var apply = new FlowButton("完成编辑") { Primary = true, DialogResult = DialogResult.OK, Size = new Size(FlowTheme.P(130), FlowTheme.P(40)) };
+            var cancel = new FlowButton("取消") { DialogResult = DialogResult.Cancel, Size = apply.Size };
+            apply.Margin = cancel.Margin = new Padding(FlowTheme.P(12), 0, 0, 0);
             footer.Controls.Add(apply); footer.Controls.Add(cancel); layout.Controls.Add(footer);
             CancelButton = cancel;
             KeyDown += delegate(object sender, KeyEventArgs e) { if (e.Control && e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; DialogResult = DialogResult.OK; Close(); } };

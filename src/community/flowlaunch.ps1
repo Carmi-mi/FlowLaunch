@@ -1,10 +1,10 @@
-param([Parameter(Mandatory=$true)][string]$RequestFile, [string]$ResponseFile)
+﻿param([Parameter(Mandatory=$true)][string]$RequestFile, [string]$ResponseFile)
 $ErrorActionPreference = 'Stop'
-$executable = Join-Path $PSScriptRoot 'JANUS.exe'
-if (-not (Test-Path -LiteralPath $executable)) { throw '请将 janus.ps1 与 JANUS.exe 放在同一目录。' }
+$executable = Join-Path $PSScriptRoot 'FlowLaunch.exe'
+if (-not (Test-Path -LiteralPath $executable)) { throw '请将 flowlaunch.ps1 与 FlowLaunch.exe 放在同一目录。' }
 $requestPath = (Resolve-Path -LiteralPath $RequestFile).Path
 $temporary = -not $ResponseFile
-if ($temporary) { $ResponseFile = Join-Path ([IO.Path]::GetTempPath()) ('janus-api-' + [Guid]::NewGuid().ToString('N') + '.json') }
+if ($temporary) { $ResponseFile = Join-Path ([IO.Path]::GetTempPath()) ('flowlaunch-api-' + [Guid]::NewGuid().ToString('N') + '.json') }
 $responsePath = [IO.Path]::GetFullPath($ResponseFile)
 try {
     $process = Start-Process -FilePath $executable -ArgumentList @('--api', ('"' + $requestPath + '"'), '--response', ('"' + $responsePath + '"')) -WindowStyle Hidden -Wait -PassThru

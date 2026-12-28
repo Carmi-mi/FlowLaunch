@@ -8,7 +8,7 @@ using System.Runtime.InteropServices;
 using System.Web.Script.Serialization;
 using System.Windows.Forms;
 
-namespace BrainResearchDock
+namespace FlowLaunch
 {
     internal static class FieldLayoutTests
     {
@@ -21,13 +21,13 @@ namespace BrainResearchDock
         { using (var bitmap = new Bitmap(form.Width, form.Height)) { form.DrawToBitmap(bitmap, new Rectangle(Point.Empty, bitmap.Size)); bitmap.Save(path); } }
         private static void Fit(PromptComposer form)
         {
-            var frames = Field<List<JanusInput>>(form, "fieldFrames"); var labels = Field<List<Label>>(form, "fieldLabels");
+            var frames = Field<List<FlowInput>>(form, "fieldFrames"); var labels = Field<List<Label>>(form, "fieldLabels");
             var body = Field<Panel>(form, "fieldBody"); var panel = Field<Panel>(form, "fields");
             Check(!panel.HorizontalScroll.Visible, "Variable area never needs a horizontal scrollbar");
             for (int i = 0; i < frames.Count; i++)
             {
                 Check(body.ClientRectangle.Contains(frames[i].Bounds) && body.ClientRectangle.Contains(labels[i].Bounds), "Label and input stay inside the field grid");
-                Check(!labels[i].Bounds.IntersectsWith(frames[i].Bounds) && frames[i].Width >= JanusTheme.P(168), "Label does not overlap a readable input");
+                Check(!labels[i].Bounds.IntersectsWith(frames[i].Bounds) && frames[i].Width >= FlowTheme.P(168), "Label does not overlap a readable input");
                 if (labels[i].Bottom <= frames[i].Top)
                 {
                     using (var graphics = labels[i].CreateGraphics())
@@ -37,9 +37,9 @@ namespace BrainResearchDock
                         graphics.MeasureString(labels[i].Text, labels[i].Font, new SizeF(labels[i].Width, labels[i].Height), format, out characters, out lines);
                         Check(characters >= labels[i].Text.Length && !labels[i].AutoEllipsis, "Complete long variable name fits its wrapping label");
                     }
-                    Check(frames[i].Top - labels[i].Bottom == JanusTheme.P(4), "Stacked label has a compact gap above its input");
+                    Check(frames[i].Top - labels[i].Bottom == FlowTheme.P(4), "Stacked label has a compact gap above its input");
                 }
-                else Check(frames[i].Left - labels[i].Right == JanusTheme.P(12) && labels[i].Top == frames[i].Top && labels[i].Height == frames[i].Height, "Inline label and input share their centerline with a compact gap");
+                else Check(frames[i].Left - labels[i].Right == FlowTheme.P(12) && labels[i].Top == frames[i].Top && labels[i].Height == frames[i].Height, "Inline label and input share their centerline with a compact gap");
                 for (int j = i + 1; j < frames.Count; j++) Check(!frames[i].Bounds.IntersectsWith(frames[j].Bounds), "Inputs never overlap");
             }
         }
@@ -58,26 +58,26 @@ namespace BrainResearchDock
             {
                 form.Opacity = 0; form.Show(); Application.DoEvents();
                 var inputs = Field<Dictionary<string, TextBox>>(form, "values"); inputs["数据集"].Text = "example_dataset";
-                foreach (var size in new[] { form.Size, form.MinimumSize, new Size(JanusTheme.P(1440), JanusTheme.P(960)) })
+                foreach (var size in new[] { form.Size, form.MinimumSize, new Size(FlowTheme.P(1440), FlowTheme.P(960)) })
                 {
                     form.Size = size; Application.DoEvents(); Fit(form);
-                    var frames = Field<List<JanusInput>>(form, "fieldFrames");
+                    var frames = Field<List<FlowInput>>(form, "fieldFrames");
                     var labels = Field<List<Label>>(form, "fieldLabels");
-                    if (Field<Panel>(form, "fieldBody").Width >= JanusTheme.P(700)) Check(frames[1].Top == frames[2].Top && frames[3].Top == frames[4].Top, "Related short choices occupy balanced pairs when enough width is available");
+                    if (Field<Panel>(form, "fieldBody").Width >= FlowTheme.P(700)) Check(frames[0].Top == frames[1].Top && frames[2].Top == frames[3].Top && frames[4].Top == frames[5].Top, "Related short choices occupy balanced pairs when enough width is available");
                     else Check(frames[1].Top < frames[2].Top && frames[3].Top < frames[4].Top, "Narrow windows fall back to readable single-column choices");
-                    Check(frames[0].Left == frames[1].Left && frames[0].Right == Field<Panel>(form, "fieldBody").Width, "Dataset spans the row and aligns with first-column inputs");
-                    Check(labels[0].Width < JanusTheme.P(100), "Short variables do not reserve the old wide label column");
+                    Check(frames[0].Left>0 && frames[0].Width>=FlowTheme.P(168), "Short free-text variables retain a readable input alongside choices");
+                    Check(labels[0].Width < FlowTheme.P(100), "Short variables do not reserve the old wide label column");
                     Check(inputs["数据集"].Text == "example_dataset", "Resizing preserves entered data");
-                    if (size.Height >= JanusTheme.P(820)) Check(frames.All(frame => frame.Bottom <= Field<Panel>(form, "fields").ClientSize.Height), "All six compact inputs fit with the expanded progress/preset header at normal heights");
-                    Check(Field<JanusCard>(form, "previewCard").Height >= JanusTheme.P(164), "Compact form still leaves a usable expandable preview");
+                    if (size.Height >= FlowTheme.P(820)) Check(frames.All(frame => frame.Bottom <= Field<Panel>(form, "fields").ClientSize.Height), "All six compact inputs fit with the expanded progress/preset header at normal heights");
+                    Check(Field<FlowCard>(form, "previewCard").Height >= FlowTheme.P(164), "Compact form still leaves a usable expandable preview");
                     Capture(form, Path.Combine(root, "compact-" + size.Width + ".png"));
                 }
                 Field<ListBox>(form, "list").SelectedIndex = 1; Application.DoEvents();
-                foreach (var size in new[] { form.MinimumSize, new Size(JanusTheme.P(1120), JanusTheme.P(820)), new Size(JanusTheme.P(1440), JanusTheme.P(960)) })
+                foreach (var size in new[] { form.MinimumSize, new Size(FlowTheme.P(1120), FlowTheme.P(820)), new Size(FlowTheme.P(1440), FlowTheme.P(960)) })
                 {
                     form.Size = size; Application.DoEvents(); Fit(form);
-                    var frames = Field<List<JanusInput>>(form, "fieldFrames"); var labels = Field<List<Label>>(form, "fieldLabels");
-                    Check(labels[2].Height > JanusTheme.P(20) && labels[3].Height > JanusTheme.P(20), "Long Chinese names and unbroken identifiers wrap onto multiple lines");
+                    var frames = Field<List<FlowInput>>(form, "fieldFrames"); var labels = Field<List<Label>>(form, "fieldLabels");
+                    Check(labels[2].Height > FlowTheme.P(20) && labels[3].Height > FlowTheme.P(20), "Long Chinese names and unbroken identifiers wrap onto multiple lines");
                     Check(frames[2].Left == 0 && frames[3].Left == 0 && frames[4].Left == 0, "Long labels and multiline text have the full grid width");
                     var panel = Field<Panel>(form, "fields"); panel.AutoScrollPosition = new Point(0, 10000); Application.DoEvents();
                     Check(frames.Last().RectangleToScreen(frames.Last().ClientRectangle).Bottom <= panel.RectangleToScreen(panel.ClientRectangle).Bottom + 1, "Last field remains reachable when long labels require scrolling");

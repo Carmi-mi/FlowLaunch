@@ -6,7 +6,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Web.Script.Serialization;
 
-namespace BrainResearchDock
+namespace FlowLaunch
 {
     internal sealed class WorkflowDocument
     {
@@ -33,12 +33,13 @@ namespace BrainResearchDock
         {
             get
             {
-                string root = Environment.GetEnvironmentVariable(JanusProfile.WorkflowRootVariable);
+                string root = Environment.GetEnvironmentVariable(FlowProfile.WorkflowRootVariable);
+                if(string.IsNullOrWhiteSpace(root))root=Environment.GetEnvironmentVariable("JANUS_PROMPTS_WORKFLOW_ROOT");
                 if (string.IsNullOrWhiteSpace(root))
                 {
                     root = AppDomain.CurrentDomain.BaseDirectory;
                 }
-                return new WorkflowStore(Path.Combine(JanusProfile.DataDirectory, "workflows.json"), Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "workflows.json"), root);
+                return new WorkflowStore(Path.Combine(FlowProfile.DataDirectory, "workflows.json"), Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "workflows.json"), root);
             }
         }
         private static JavaScriptSerializer Json() { return new JavaScriptSerializer { MaxJsonLength = 16 * 1024 * 1024 }; }
@@ -68,8 +69,8 @@ namespace BrainResearchDock
                 foreach (var template in workflow.templates)
                     if (template != null && string.IsNullOrEmpty(template.id)) template.id = "local:" + template.name;
             }
-            if (legacy) shared = BrainResearchDock.SharedVariables.ImportLegacy(definitions);
-            BrainResearchDock.SharedVariables.Validate(shared);
+            if (legacy) shared = FlowLaunch.SharedVariables.ImportLegacy(definitions);
+            FlowLaunch.SharedVariables.Validate(shared);
             foreach (var workflow in definitions) workflow.SharedDefinitions = shared;
             return new WorkflowDocument { Workflows = definitions, SharedVariables = shared, Revision = revision };
         }
@@ -98,20 +99,20 @@ namespace BrainResearchDock
             {
                 string path = DirectoryFor(workflow);
                 foreach (var template in Effective(workflow, workflows, shared))
-                    if (!string.IsNullOrWhiteSpace(template.name) && !string.IsNullOrWhiteSpace(template.content)) result.Add(new PromptTemplate { Name = template.name, Content = template.content, ProjectPath = path, SourceId = template.id, Variables = BrainResearchDock.SharedVariables.Resolve(template.content, template.variables, workflow.SharedDefinitions), Tags = new[] { workflow.name } });
+                    if (!string.IsNullOrWhiteSpace(template.name) && !string.IsNullOrWhiteSpace(template.content)) result.Add(new PromptTemplate { Name = template.name, Content = template.content, ProjectPath = path, SourceId = template.id, Variables = FlowLaunch.SharedVariables.Resolve(template.content, template.variables, workflow.SharedDefinitions), Tags = new[] { workflow.name } });
             }
             return result;
         }
         internal void Validate(WorkflowDocument document)
         {
             if (document.SharedVariables == null) document.SharedVariables = new Dictionary<string, VariableDefinition>();
-            BrainResearchDock.SharedVariables.Validate(document.SharedVariables);
+            FlowLaunch.SharedVariables.Validate(document.SharedVariables);
             var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var workflow in document.Workflows)
             {
                 workflow.SharedDefinitions = document.SharedVariables;
                 workflow.name = (workflow.name ?? "").Trim();
-                if (!Regex.IsMatch(workflow.name, @"^[A-Za-z][A-Za-z0-9 _.-]{0,39}$")) throw new ArgumentException("工作流名称请使用 1–40 个英文字母、数字、空格、下划线、点或连字符，并以字母开头。");
+                if (!Regex.IsMatch(workflow.name, @"^[\p{L}][\p{L}\p{N} _.-]{0,39}$")) throw new ArgumentException("工作流名称请使用 1–40 个中英文字母、数字、空格、下划线、点或连字符，并以文字开头。");
                 if (!names.Add(workflow.name)) throw new ArgumentException("工作流名称重复：" + workflow.name);
                 if (!string.IsNullOrWhiteSpace(workflow.directory)) DirectoryFor(workflow);
                 var ids = new HashSet<string>(StringComparer.Ordinal);
@@ -122,7 +123,7 @@ namespace BrainResearchDock
                     if (template.name.Length > 100 || template.name.IndexOf('\0') >= 0 || template.content.IndexOf('\0') >= 0) throw new ArgumentException("提示词名称过长或内容含空字符：" + template.name);
                     if (string.IsNullOrEmpty(template.id)) template.id = Guid.NewGuid().ToString("N");
                     if (template.id.StartsWith("promptdock:", StringComparison.Ordinal)) throw new ArgumentException("提示词标识使用了已停用的外部导入前缀。");
-                    VariableDefinition.Validate(new PromptWorkflows.WorkflowTemplate { content = template.content, variables = BrainResearchDock.SharedVariables.Resolve(template.content, template.variables, document.SharedVariables) });
+                    VariableDefinition.Validate(new PromptWorkflows.WorkflowTemplate { content = template.content, variables = FlowLaunch.SharedVariables.Resolve(template.content, template.variables, document.SharedVariables) });
                     if (!ids.Add(template.id)) throw new ArgumentException("提示词标识重复：" + template.name);
                 }
             }

@@ -4,7 +4,7 @@ v1.3.0 内置自动投递仅适配 Antigravity、Codex、ZCode。其他应用现
 
 ## 开始适配
 
-1. 从 [GitHub 仓库](https://github.com/Carmi-mi/JANUS) 获取源码，向有本机文件编辑与 Windows 操作能力的 AI 提供源码目录，以及同目录的 `AI-ADAPTER-PROMPT.md`。下载 ZIP 里的两份指南也可直接交给 AI；实际修改和构建需要仓库的 `src` 目录。
+1. 从 [GitHub 仓库](https://github.com/Carmi-mi/FlowLaunch) 获取源码，向有本机文件编辑与 Windows 操作能力的 AI 提供源码目录，以及同目录的 `AI-ADAPTER-PROMPT.md`。下载 ZIP 里的两份指南也可直接交给 AI；实际修改和构建需要仓库的 `src` 目录。
 2. 告诉 AI 应用名称、版本、安装方式、界面语言；确认新任务、项目选择、聚焦正文和发送的真实快捷键。不要提供账号密码、Cookie、Token 或私人会话。
 3. 在新建的空白任务中，用仓库 `tools/inspect-agent.ps1 -ProcessName ExampleAgent` 检查 Windows 可访问性控件；它只读控件名称和状态，不读输入框值，不启动程序、不点击、不写剪贴板。
 4. 先生成适配补丁与隔离测试，再编译。不要在原程序上直接试验：构建输出放到独立目录，个人配置也用独立目录。
@@ -24,9 +24,9 @@ v1.3.0 内置自动投递仅适配 Antigravity、Codex、ZCode。其他应用现
 
 ```powershell
 ./src/build-community.ps1 -OutputDirectory ./dist
-./src/test-community.ps1 -PackageDirectory ./dist/JANUS -OutputDirectory ./test-output
-$env:JANUS_PROMPTS_DATA_DIR = Join-Path $PWD 'adapter-test-profile'
-./dist/JANUS/JANUS.exe
+./src/test-community.ps1 -PackageDirectory ./dist/FlowLaunch -OutputDirectory ./test-output
+$env:FLOWLAUNCH_PROMPTS_DATA_DIR = Join-Path $PWD 'adapter-test-profile'
+./dist/FlowLaunch/FlowLaunch.exe
 ```
 
 测试完成后清除该临时环境变量。它仅影响当前终端启动的进程；不要指向已有个人数据目录。源码构建需要 Windows 10/11 x64 与 .NET Framework 4.8，不需要模型 API Key。

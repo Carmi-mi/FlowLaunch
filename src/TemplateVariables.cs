@@ -4,7 +4,7 @@ using System.Drawing;
 using System.Linq;
 using System.Windows.Forms;
 
-namespace BrainResearchDock
+namespace FlowLaunch
 {
     internal sealed class VariableDefinition
     {
@@ -67,35 +67,35 @@ namespace BrainResearchDock
             : this(template, null) { }
         internal VariableEditor(PromptWorkflows.WorkflowTemplate template, Dictionary<string, VariableDefinition> sharedVariables)
         {
-            Text = "变量设置 · " + template.name; BackColor = JanusTheme.Background; ForeColor = JanusTheme.Ink; Font = JanusTheme.Font(10);
+            Text = "变量设置 · " + template.name; BackColor = FlowTheme.Background; ForeColor = FlowTheme.Ink; Font = FlowTheme.Font(10);
             AutoScaleMode = AutoScaleMode.None; StartPosition = FormStartPosition.CenterParent;
-            ClientSize = new Size(JanusTheme.P(760), JanusTheme.P(780)); MinimumSize = new Size(JanusTheme.P(680), JanusTheme.P(720)); TopMost = false; KeyPreview = true;
+            ClientSize = new Size(FlowTheme.P(760), FlowTheme.P(780)); MinimumSize = new Size(FlowTheme.P(680), FlowTheme.P(720)); TopMost = false; KeyPreview = true;
             var defs = (template.variables ?? new Dictionary<string, VariableDefinition>()).ToDictionary(p => p.Key, p => p.Value.Clone());
             var names = VariableDefinition.Names(template.content); defs = defs.Where(p => names.Contains(p.Key)).ToDictionary(p => p.Key, p => p.Value);
             var shared = (sharedVariables ?? new Dictionary<string, VariableDefinition>()).ToDictionary(p => p.Key, p => p.Value.Clone());
-            TableLayoutPanel layout = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(JanusTheme.P(24)), ColumnCount = 1, RowCount = 12 };
+            TableLayoutPanel layout = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(FlowTheme.P(24)), ColumnCount = 1, RowCount = 12 };
             layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             Controls.Add(layout);
-            JanusSelect variable = new JanusSelect { Dock = DockStyle.Fill, AccessibleName = "变量" };
-            JanusSelect kind = new JanusSelect { Dock = DockStyle.Fill, AccessibleName = "变量类型" }; kind.Items.AddRange(new object[] { "自由填写", "下拉选择（仅本模板）" });
+            FlowSelect variable = new FlowSelect { Dock = DockStyle.Fill, AccessibleName = "变量" };
+            FlowSelect kind = new FlowSelect { Dock = DockStyle.Fill, AccessibleName = "变量类型" }; kind.Items.AddRange(new object[] { "自由填写", "下拉选择（仅本模板）" });
             if (sharedVariables != null) kind.Items.Add("共享下拉（同名通用）");
             Label groupLabel = new Label { Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft };
-            JanusSelect group = new JanusSelect { Dock = DockStyle.Fill, AccessibleName = "选项分组" };
+            FlowSelect group = new FlowSelect { Dock = DockStyle.Fill, AccessibleName = "选项分组" };
             TextBox options = new TextBox { Multiline = true, AcceptsReturn = true, WordWrap = false, ScrollBars = ScrollBars.Both, AccessibleName = "可选值" };
             TextBox initial = new TextBox { AcceptsReturn = true, AccessibleName = "默认值" };
-            var optionsFrame = new JanusInput(options) { Dock = DockStyle.Fill };
-            var initialFrame = new JanusInput(initial) { Dock = DockStyle.Fill };
-            CheckBox optional = new JanusCheckBox { Text = "允许留空（留空时隐藏对应预览字段）", AutoSize = true, Dock = DockStyle.Fill, AccessibleName = "允许留空" };
-            Label error = new Label { Dock = DockStyle.Fill, ForeColor = Color.Salmon, AutoEllipsis = true };
+            var optionsFrame = new FlowInput(options) { Dock = DockStyle.Fill };
+            var initialFrame = new FlowInput(initial) { Dock = DockStyle.Fill };
+            CheckBox optional = new FlowCheckBox { Text = "允许留空（留空时隐藏对应预览字段）", AutoSize = true, Dock = DockStyle.Fill, AccessibleName = "允许留空" };
+            Label error = new Label { Dock = DockStyle.Fill, ForeColor = FlowTheme.Danger, AutoEllipsis = true };
             layout.Controls.Add(new Label { Text = "变量", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft }, 0, 0); layout.Controls.Add(variable, 0, 1);
             layout.Controls.Add(kind, 0, 2); layout.Controls.Add(groupLabel, 0, 3); layout.Controls.Add(group, 0, 4);
             var optionsLabel = new Label { Text = "可选值（每行一个）", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft };
             var defaultLabel = new Label { Text = "默认值（可留空）", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft };
             layout.Controls.Add(optionsLabel, 0, 5); layout.Controls.Add(optionsFrame, 0, 6);
             layout.Controls.Add(defaultLabel, 0, 7); layout.Controls.Add(initialFrame, 0, 8); layout.Controls.Add(optional, 0, 9); layout.Controls.Add(error, 0, 10);
-            foreach (int height in new[] { 26, 42, 42, 0, 0, 30 }) layout.RowStyles.Add(new RowStyle(SizeType.Absolute, JanusTheme.P(height)));
+            foreach (int height in new[] { 26, 42, 42, 0, 0, 30 }) layout.RowStyles.Add(new RowStyle(SizeType.Absolute, FlowTheme.P(height)));
             layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-            foreach (int height in new[] { 26, 44, 34, 42, 46 }) layout.RowStyles.Add(new RowStyle(SizeType.Absolute, JanusTheme.P(height)));
+            foreach (int height in new[] { 26, 44, 34, 42, 46 }) layout.RowStyles.Add(new RowStyle(SizeType.Absolute, FlowTheme.P(height)));
             string selected = null, selectedGroup = null; bool filling = false; int previousKind = 0;
             var modeDrafts = new Dictionary<string, Dictionary<int, VariableDefinition>>();
             VariableDefinition editing = new VariableDefinition();
@@ -128,11 +128,11 @@ namespace BrainResearchDock
                 bool isSelect = kind.SelectedIndex > 0, grouped = isSelect && editing.options_by_value != null;
                 groupLabel.Text = grouped ? "选项分组 · " + editing.depends_on : "";
                 groupLabel.Visible = group.Visible = grouped;
-                layout.RowStyles[3].Height = grouped ? JanusTheme.P(26) : 0; layout.RowStyles[4].Height = grouped ? JanusTheme.P(42) : 0;
+                layout.RowStyles[3].Height = grouped ? FlowTheme.P(26) : 0; layout.RowStyles[4].Height = grouped ? FlowTheme.P(42) : 0;
                 optionsLabel.Visible = optionsFrame.Visible = isSelect;
-                layout.RowStyles[5].Height = isSelect ? JanusTheme.P(30) : 0;
+                layout.RowStyles[5].Height = isSelect ? FlowTheme.P(30) : 0;
                 layout.RowStyles[6].SizeType = isSelect ? SizeType.Percent : SizeType.Absolute; layout.RowStyles[6].Height = isSelect ? 100 : 0;
-                layout.RowStyles[8].SizeType = isSelect ? SizeType.Absolute : SizeType.Percent; layout.RowStyles[8].Height = isSelect ? JanusTheme.P(44) : 100;
+                layout.RowStyles[8].SizeType = isSelect ? SizeType.Absolute : SizeType.Percent; layout.RowStyles[8].Height = isSelect ? FlowTheme.P(44) : 100;
                 initial.Multiline = !isSelect; initial.ScrollBars = isSelect ? ScrollBars.None : ScrollBars.Vertical;
                 defaultLabel.Text = isSelect ? "默认值（可留空）" : "默认内容（可留空；右上角 ↗ 展开编辑）";
                 if (grouped)
@@ -176,7 +176,7 @@ namespace BrainResearchDock
                 previousKind = kind.SelectedIndex;
                 filling = true; fillDefinition(); filling = false; error.Text = "";
             };
-            var save = new JanusButton("保存变量设置") { Dock = DockStyle.Fill, Primary = true }; layout.Controls.Add(save, 0, 11);
+            var save = new FlowButton("保存变量设置") { Dock = DockStyle.Fill, Primary = true }; layout.Controls.Add(save, 0, 11);
             KeyDown += delegate(object sender, KeyEventArgs e) { if (e.KeyCode == Keys.Escape) { e.SuppressKeyPress = true; Close(); } };
             save.Click += delegate
             {

@@ -12,7 +12,7 @@ using System.Windows.Automation;
 using System.Windows.Forms;
 using Microsoft.Win32;
 
-namespace BrainResearchDock
+namespace FlowLaunch
 {
     internal sealed class ClientProfile
     {
@@ -42,7 +42,7 @@ namespace BrainResearchDock
     {
         internal readonly string FilePath;
         internal ClientProfileStore(string path) { FilePath = Path.GetFullPath(path); }
-        internal static ClientProfileStore Default { get { return new ClientProfileStore(Path.Combine(JanusProfile.DataDirectory, "clientProfiles.json")); } }
+        internal static ClientProfileStore Default { get { return new ClientProfileStore(Path.Combine(FlowProfile.DataDirectory, "clientProfiles.json")); } }
         internal static List<ClientProfile> Defaults()
         {
             return new List<ClientProfile> {
@@ -143,16 +143,16 @@ namespace BrainResearchDock
             if(windows.Count==1)return windows[0];
             var foreground=windows.FirstOrDefault(w=>w.Handle==AgentDelivery.GetForegroundWindow());
             if(foreground!=null)return foreground;
-            throw new InvalidOperationException("该客户端有多个主窗口，请先前置要使用的窗口，再从 JANUS 发起投递。");
+            throw new InvalidOperationException("该客户端有多个主窗口，请先前置要使用的窗口，再从 FlowLaunch 发起投递。");
         }
         private static ClientWindow ChooseForDelivery(List<ClientWindow> windows)
         {
             if(windows.Count<2)return Choose(windows);
-            using(var form=new Form { Text="JANUS · 选择客户端窗口",Size=new Size(JanusTheme.P(660),JanusTheme.P(190)),StartPosition=FormStartPosition.CenterScreen,BackColor=JanusTheme.Background,ForeColor=JanusTheme.Ink,FormBorderStyle=FormBorderStyle.FixedDialog,MaximizeBox=false,MinimizeBox=false }) {
-                JanusTheme.DarkWindow(form);
-                var choice=new JanusSelect { AccessibleName="客户端主窗口",Bounds=new Rectangle(JanusTheme.P(20),JanusTheme.P(20),JanusTheme.P(600),JanusTheme.P(38)) };choice.Items.AddRange(windows.Cast<object>().ToArray());
-                var use=new JanusButton("使用此窗口") { Primary=true,DialogResult=DialogResult.OK,Enabled=false,Bounds=new Rectangle(JanusTheme.P(470),JanusTheme.P(78),JanusTheme.P(150),JanusTheme.P(36)) };
-                var cancel=new JanusButton("取消") { DialogResult=DialogResult.Cancel,Bounds=new Rectangle(JanusTheme.P(350),JanusTheme.P(78),JanusTheme.P(100),JanusTheme.P(36)) };
+            using(var form=new Form { Text="FlowLaunch · 启流 · 选择客户端窗口",Size=new Size(FlowTheme.P(660),FlowTheme.P(190)),StartPosition=FormStartPosition.CenterScreen,BackColor=FlowTheme.Background,ForeColor=FlowTheme.Ink,FormBorderStyle=FormBorderStyle.FixedDialog,MaximizeBox=false,MinimizeBox=false }) {
+                FlowTheme.DarkWindow(form);
+                var choice=new FlowSelect { AccessibleName="客户端主窗口",Bounds=new Rectangle(FlowTheme.P(20),FlowTheme.P(20),FlowTheme.P(600),FlowTheme.P(38)) };choice.Items.AddRange(windows.Cast<object>().ToArray());
+                var use=new FlowButton("使用此窗口") { Primary=true,DialogResult=DialogResult.OK,Enabled=false,Bounds=new Rectangle(FlowTheme.P(470),FlowTheme.P(78),FlowTheme.P(150),FlowTheme.P(36)) };
+                var cancel=new FlowButton("取消") { DialogResult=DialogResult.Cancel,Bounds=new Rectangle(FlowTheme.P(350),FlowTheme.P(78),FlowTheme.P(100),FlowTheme.P(36)) };
                 choice.SelectedIndexChanged+=delegate{use.Enabled=choice.SelectedIndex>=0;};form.Controls.Add(choice);form.Controls.Add(use);form.Controls.Add(cancel);form.CancelButton=cancel;
                 if(form.ShowDialog()!=DialogResult.OK)throw new InvalidOperationException("已取消，填写内容已保留。");
                 return choice.SelectedItem as ClientWindow;
@@ -369,7 +369,7 @@ namespace BrainResearchDock
         private readonly string path;
         private string stage="starting";
         internal ClientDeliveryTrace(string client)
-        {this.client=client;path=Path.Combine(JanusProfile.DataDirectory,"client-delivery-last.json");Record(stage);}
+        {this.client=client;path=Path.Combine(FlowProfile.DataDirectory,"client-delivery-last.json");Record(stage);}
         internal void Record(string next) {stage=next;Write(null);}
         internal void Failed(Exception error) {Write(error.GetType().Name);}
         private void Write(string error)
@@ -765,12 +765,12 @@ namespace BrainResearchDock
     {
         internal ProjectHandoff(string client,string path,bool cold,string projectName=null)
         {
-            Text="JANUS · 确认项目";AccessibleName=Text;JanusTheme.DarkWindow(this);BackColor=JanusTheme.Background;ForeColor=JanusTheme.Ink;Font=JanusTheme.Font(10);
-            Size=new Size(JanusTheme.P(620),JanusTheme.P(300));StartPosition=FormStartPosition.CenterScreen;TopMost=true;FormBorderStyle=FormBorderStyle.FixedDialog;MaximizeBox=MinimizeBox=false;
+            Text="FlowLaunch · 启流 · 确认项目";AccessibleName=Text;FlowTheme.DarkWindow(this);BackColor=FlowTheme.Background;ForeColor=FlowTheme.Ink;Font=FlowTheme.Font(10);
+            Size=new Size(FlowTheme.P(620),FlowTheme.P(300));StartPosition=FormStartPosition.CenterScreen;TopMost=true;FormBorderStyle=FormBorderStyle.FixedDialog;MaximizeBox=MinimizeBox=false;
             var label=new Label { Dock=DockStyle.Fill,Padding=new Padding(24),Text=client+"\r\n\r\n"+(cold?"尚未确认客户端已就绪，可能仍在加载或有登录、更新提示。请先处理并打开以下项目；本次仅粘贴。":"未能自动确认目标项目，请在客户端选择以下项目后继续；本次仅粘贴，不自动发送。")+"\r\n\r\n项目："+ClientDelivery.ProjectName(path,projectName)+"\r\n目录："+path,AutoEllipsis=true };
-            var footer=new FlowLayoutPanel { Dock=DockStyle.Bottom,Height=JanusTheme.P(66),FlowDirection=FlowDirection.RightToLeft,Padding=new Padding(12) };
-            var next=new JanusButton("项目已选好，仅粘贴") { DialogResult=DialogResult.OK,Primary=true,Size=new Size(JanusTheme.P(190),JanusTheme.P(38)) };
-            var cancel=new JanusButton("取消") { DialogResult=DialogResult.Cancel,Size=new Size(JanusTheme.P(90),JanusTheme.P(38)) };
+            var footer=new FlowLayoutPanel { Dock=DockStyle.Bottom,Height=FlowTheme.P(66),FlowDirection=FlowDirection.RightToLeft,Padding=new Padding(12) };
+            var next=new FlowButton("项目已选好，仅粘贴") { DialogResult=DialogResult.OK,Primary=true,Size=new Size(FlowTheme.P(190),FlowTheme.P(38)) };
+            var cancel=new FlowButton("取消") { DialogResult=DialogResult.Cancel,Size=new Size(FlowTheme.P(90),FlowTheme.P(38)) };
             footer.Controls.Add(next);footer.Controls.Add(cancel);Controls.Add(label);Controls.Add(footer);CancelButton=cancel;
         }
     }
@@ -783,30 +783,30 @@ namespace BrainResearchDock
     internal sealed class ClientSettingsDialog : Form
     {
         private readonly List<ClientProfile> profiles;
-        private readonly JanusSelect client=new JanusSelect();
+        private readonly FlowSelect client=new FlowSelect();
         private readonly Dictionary<string,TextBox> fields=new Dictionary<string,TextBox>();
         private ClientProfile selected;
         internal ClientSettingsDialog(List<ClientProfile> profiles)
         {
-            this.profiles=profiles;Text="JANUS · 客户端设置";AccessibleName=Text;JanusTheme.DarkWindow(this);BackColor=JanusTheme.Background;ForeColor=JanusTheme.Ink;Font=JanusTheme.Font(10);
-            Size=new Size(JanusTheme.P(760),JanusTheme.P(720));MinimumSize=new Size(JanusTheme.P(640),JanusTheme.P(580));StartPosition=FormStartPosition.CenterParent;TopMost=false;
+            this.profiles=profiles;Text="FlowLaunch · 启流 · 客户端设置";AccessibleName=Text;FlowTheme.DarkWindow(this);BackColor=FlowTheme.Background;ForeColor=FlowTheme.Ink;Font=FlowTheme.Font(10);
+            Size=new Size(FlowTheme.P(760),FlowTheme.P(720));MinimumSize=new Size(FlowTheme.P(640),FlowTheme.P(580));StartPosition=FormStartPosition.CenterParent;TopMost=false;
             var layout=new TableLayoutPanel { Dock=DockStyle.Fill,Padding=new Padding(20),ColumnCount=2,RowCount=4 };
             layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,70));layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,30));
             layout.RowStyles.Add(new RowStyle(SizeType.Absolute,46));layout.RowStyles.Add(new RowStyle(SizeType.Absolute,50));layout.RowStyles.Add(new RowStyle(SizeType.Percent,100));layout.RowStyles.Add(new RowStyle(SizeType.Absolute,58));Controls.Add(layout);
             client.Dock=DockStyle.Fill;client.AccessibleName="配置的客户端";client.Items.AddRange(profiles.Cast<object>().ToArray());layout.Controls.Add(client,0,0);
-            var discover=new JanusButton("自动发现启动入口") { Dock=DockStyle.Fill,Outline=true };layout.Controls.Add(discover,1,0);
+            var discover=new FlowButton("自动发现启动入口") { Dock=DockStyle.Fill,Outline=true };layout.Controls.Add(discover,1,0);
             var description=new Label { Text="ZCode 默认从新任务页打开项目菜单；项目入口键可留空。其他默认键已核实，可按实际绑定覆盖。启动入口可自动发现。",Dock=DockStyle.Fill,TextAlign=ContentAlignment.MiddleLeft };layout.Controls.Add(description,0,1);layout.SetColumnSpan(description,2);
             var scroll=new Panel { AutoScroll=true,Dock=DockStyle.Fill };layout.Controls.Add(scroll,0,2);layout.SetColumnSpan(scroll,2);
-            var table=new TableLayoutPanel { AutoSize=true,Dock=DockStyle.Top,ColumnCount=2,Padding=new Padding(0,0,12,0) };table.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,JanusTheme.P(155)));table.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));scroll.Controls.Add(table);
+            var table=new TableLayoutPanel { AutoSize=true,Dock=DockStyle.Top,ColumnCount=2,Padding=new Padding(0,0,12,0) };table.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,FlowTheme.P(155)));table.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));scroll.Controls.Add(table);
             foreach(var pair in new[]{new[]{"exePath","启动 EXE"},new[]{"appUserModelId","应用标识 AUMID"},new[]{"ensureModeKey","切换模式"},new[]{"openProjectKey","项目选择器"},new[]{"openFolderKey","打开工作区"},new[]{"newChatKey","新建会话"},new[]{"focusInputKey","聚焦输入框"},new[]{"sendKey","默认发送键"},new[]{"coldStartExtra","冷启动等待 · ms"},new[]{"afterShortcut","快捷键后等待 · ms"},new[]{"afterProjectSelect","项目切换等待 · ms"}}) {
-                int row=table.RowCount++;table.RowStyles.Add(new RowStyle(SizeType.Absolute,JanusTheme.P(44)));
+                int row=table.RowCount++;table.RowStyles.Add(new RowStyle(SizeType.Absolute,FlowTheme.P(44)));
                 table.Controls.Add(new Label { Text=pair[1],Dock=DockStyle.Fill,TextAlign=ContentAlignment.MiddleLeft },0,row);
-                var text=new TextBox { AccessibleName=pair[1] };var frame=new JanusInput(text) { Dock=DockStyle.Fill,Margin=new Padding(2,3,2,3) };table.Controls.Add(frame,1,row);fields[pair[0]]=text;
+                var text=new TextBox { AccessibleName=pair[1] };var frame=new FlowInput(text) { Dock=DockStyle.Fill,Margin=new Padding(2,3,2,3) };table.Controls.Add(frame,1,row);fields[pair[0]]=text;
             }
             var footer=new FlowLayoutPanel { Dock=DockStyle.Fill,FlowDirection=FlowDirection.RightToLeft,Padding=new Padding(0,12,0,0) };layout.Controls.Add(footer,0,3);layout.SetColumnSpan(footer,2);
-            var save=new JanusButton("保存") { Primary=true,Size=new Size(JanusTheme.P(100),JanusTheme.P(36)) };
-            var cancel=new JanusButton("取消") { DialogResult=DialogResult.Cancel,Size=save.Size };footer.Controls.Add(save);footer.Controls.Add(cancel);CancelButton=cancel;
-            var adapt=new JanusButton("适配其他 Agent") { Outline=true,Size=new Size(JanusTheme.P(154),JanusTheme.P(36)) };footer.Controls.Add(adapt);
+            var save=new FlowButton("保存") { Primary=true,Size=new Size(FlowTheme.P(100),FlowTheme.P(36)) };
+            var cancel=new FlowButton("取消") { DialogResult=DialogResult.Cancel,Size=save.Size };footer.Controls.Add(save);footer.Controls.Add(cancel);CancelButton=cancel;
+            var adapt=new FlowButton("适配其他 Agent") { Outline=true,Size=new Size(FlowTheme.P(154),FlowTheme.P(36)) };footer.Controls.Add(adapt);
             adapt.Click+=delegate {try {Process.Start(new ProcessStartInfo(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"AGENT-ADAPTER-GUIDE.md")){UseShellExecute=true});}catch(Exception e){MessageBox.Show(this,e.Message,"适配指南");}};
             client.SelectedIndexChanged+=delegate { try { CaptureDraft();ShowSelected(); }catch(Exception e){MessageBox.Show(this,e.Message,"客户端设置");} };
             discover.Click+=delegate { try { CaptureDraft();var found=ClientDiscovery.Resolve(selected);if(!found.Available)throw new IOException(found.Description);fields["exePath"].Text=found.Executable??"";fields["appUserModelId"].Text=found.AppId??""; }catch(Exception e){MessageBox.Show(this,e.Message,"启动入口");} };

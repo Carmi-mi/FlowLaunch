@@ -7,7 +7,7 @@ using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
-namespace BrainResearchDock
+namespace FlowLaunch
 {
     internal static class WorkflowStoreTests
     {
@@ -32,8 +32,8 @@ namespace BrainResearchDock
             using (PromptComposer form = new PromptComposer("API", new List<PromptTemplate> { projection, new PromptTemplate { Name = "另一模板", Content = "{{任务}}" } }))
             {
                 form.Show(); Application.DoEvents();
-                var frames = (List<JanusInput>)typeof(PromptComposer).GetField("fieldFrames", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(form);
-                Func<string, JanusSelect> select = name => frames.SelectMany(frame => frame.Controls.OfType<JanusSelect>()).Single(item => item.AccessibleName == name);
+                var frames = (List<FlowInput>)typeof(PromptComposer).GetField("fieldFrames", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(form);
+                Func<string, FlowSelect> select = name => frames.SelectMany(frame => frame.Controls.OfType<FlowSelect>()).Single(item => item.AccessibleName == name);
                 var inputs = (Dictionary<string, TextBox>)typeof(PromptComposer).GetField("values", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(form);
                 var preview = (TextBox)typeof(PromptComposer).GetField("preview", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(form);
                 Func<bool> canOutput = () => (bool)typeof(PromptComposer).GetMethod("HasText", BindingFlags.NonPublic | BindingFlags.Instance).Invoke(form, null);
@@ -71,16 +71,16 @@ namespace BrainResearchDock
             {
                 editor.Show(); Application.DoEvents();
                 var layout = editor.Controls.OfType<TableLayoutPanel>().Single();
-                var variable = layout.Controls.OfType<JanusSelect>().Single(item => item.AccessibleName == "变量");
-                var group = layout.Controls.OfType<JanusSelect>().Single(item => item.AccessibleName == "选项分组");
-                var options = layout.Controls.OfType<JanusInput>().Single(item => item.Editor.Multiline).Editor;
+                var variable = layout.Controls.OfType<FlowSelect>().Single(item => item.AccessibleName == "变量");
+                var group = layout.Controls.OfType<FlowSelect>().Single(item => item.AccessibleName == "选项分组");
+                var options = layout.Controls.OfType<FlowInput>().Single(item => item.Editor.Multiline).Editor;
                 variable.Text = "股票池"; group.Text = "EUR";
                 Check(group.Visible && options.Lines.SequenceEqual(new[] { "TOP2500" }), "Variable editor displays the chosen regional option group");
                 options.Lines = new[] { "TOP2500", "TOP1200" }; group.Text = "USA"; group.Text = "EUR";
                 Check(options.Lines.SequenceEqual(new[] { "TOP2500", "TOP1200" }), "Group switching retains edited regional options");
                 Check(definition.variables["股票池"].options_by_value["EUR"].Length == 1, "Unsaved group edits never mutate the original template");
                 variable.Text = "Delay"; variable.Text = "股票池";
-                layout.Controls.OfType<JanusButton>().Single().PerformClick();
+                layout.Controls.OfType<FlowButton>().Single().PerformClick();
                 Check(editor.DialogResult == DialogResult.OK && definition.variables["股票池"].options_by_value["EUR"].Contains("TOP1200") && definition.variables["股票池"].options.Contains("TOP1200"), "Saving group edits preserves the map and updates the union");
                 Check(definition.variables["中性化方式"].depends_on == null && definition.variables["中性化方式"].options.Length == 3, "Editing universe groups preserves independent neutralization");
             }
@@ -112,7 +112,7 @@ namespace BrainResearchDock
             using (PromptComposer form = new PromptComposer("THEMIS", new List<PromptTemplate> { template, new PromptTemplate { Name = "另一模板", Content = "{{任务}}" } }))
             {
                 form.Show(); Application.DoEvents();
-                var selects = (Dictionary<string, JanusSelect>)typeof(PromptComposer).GetField("selectors", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(form);
+                var selects = (Dictionary<string, FlowSelect>)typeof(PromptComposer).GetField("selectors", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(form);
                 var inputs = (Dictionary<string, TextBox>)typeof(PromptComposer).GetField("values", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(form);
                 Check(!selects["Delay"].Enabled && selects["Delay"].Items.Count == 0, "Region-dependent Delay waits for region");
                 selects["中性化方式"].Text = "COUNTRY"; selects["地区"].Text = "CHN";
@@ -187,7 +187,7 @@ namespace BrainResearchDock
                 var stale = store.Edit(); var current = store.Edit(); current.Workflows[0].name = "NEWNAME"; store.Save(current);
                 bool conflict = false; try { store.Save(stale); } catch (IOException) { conflict = true; }
                 Check(conflict && store.Load()[0].name == "NEWNAME", "Concurrent changes are protected");
-                var invalid = store.Edit(); invalid.Workflows[0].name = "非法名称";
+                var invalid = store.Edit(); invalid.Workflows[0].name = "非法/名称";
                 bool rejected = false; try { store.Save(invalid); } catch (ArgumentException) { rejected = true; }
                 Check(rejected && store.Load()[0].name == "NEWNAME", "Invalid workflow names never overwrite saved data");
                 WorkflowApi.Execute(store, new WorkflowApi.Request { action = "workflow.upsert", workflow = "API", data = new PromptWorkflows.WorkflowDefinition { name = "API", directory = root } });
@@ -198,8 +198,8 @@ namespace BrainResearchDock
                 using (PromptComposer form = new PromptComposer("API", store.Templates(store.Load()).Where(t => t.Tags.Contains("API")).ToList()))
                 {
                     form.Opacity = 0; form.Show(); Application.DoEvents();
-                    var frames = (List<JanusInput>)typeof(PromptComposer).GetField("fieldFrames", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(form);
-                    JanusSelect choice = frames.Single().Controls.OfType<JanusSelect>().Single();
+                    var frames = (List<FlowInput>)typeof(PromptComposer).GetField("fieldFrames", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(form);
+                    FlowSelect choice = frames.Single().Controls.OfType<FlowSelect>().Single();
                     Check(choice.AccessibleRole == AccessibleRole.ComboBox && choice.Text == "RA", "Finite variable renders themed selector with default");
                     choice.SelectedIndex = 1;
                     var preview = (TextBox)typeof(PromptComposer).GetField("preview", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(form);
@@ -217,8 +217,8 @@ namespace BrainResearchDock
                 using (PromptComposer form = new PromptComposer("THEMIS", new List<PromptTemplate> { marketTemplate, new PromptTemplate { Name = "另一模板", Content = "{{任务}}" } }))
                 {
                     form.Show(); Application.DoEvents();
-                    var frames = (List<JanusInput>)typeof(PromptComposer).GetField("fieldFrames", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(form);
-                    Func<string, JanusSelect> select = name => frames.SelectMany(frame => frame.Controls.OfType<JanusSelect>()).Single(item => item.AccessibleName == name);
+                    var frames = (List<FlowInput>)typeof(PromptComposer).GetField("fieldFrames", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(form);
+                    Func<string, FlowSelect> select = name => frames.SelectMany(frame => frame.Controls.OfType<FlowSelect>()).Single(item => item.AccessibleName == name);
                     Check(select("地区").SelectedIndex == -1 && select("股票池").SelectedIndex == -1, "Region and universe require explicit selection");
                     Check(select("Delay").Text == "1", "Delay retains configured default");
                     select("股票池").SelectedIndex = 1; select("Delay").SelectedIndex = 1; select("地区").SelectedIndex = 0;
@@ -237,14 +237,14 @@ namespace BrainResearchDock
                     Check(select("研究模式").AccessibilityObject.Value == "RA" && select("研究模式").AccessibilityObject.Role == AccessibleRole.ComboBox, "Selector exposes its role and current value to accessibility tools");
                     select("研究模式").AccessibilityObject.DoDefaultAction(); Application.DoEvents();
                     Check(select("研究模式").DroppedDown, "Accessibility default action opens popup");
-                    var optionsList = (ListBox)typeof(JanusSelect).GetField("choices", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(select("研究模式"));
+                    var optionsList = (ListBox)typeof(FlowSelect).GetField("choices", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(select("研究模式"));
                     optionsList.SelectedIndex = 1;
                     typeof(ListBox).GetMethod("OnKeyDown", BindingFlags.NonPublic | BindingFlags.Instance).Invoke(optionsList, new object[] { new KeyEventArgs(Keys.Escape) });
                     Check(!select("研究模式").DroppedDown && select("研究模式").Text == "RA" && form.Visible, "Escape cancels highlighted option without closing composer");
                     var picker = select("地区");
-                    typeof(JanusSelect).GetMethod("OnKeyDown", BindingFlags.NonPublic | BindingFlags.Instance).Invoke(picker, new object[] { new KeyEventArgs(Keys.Home) });
+                    typeof(FlowSelect).GetMethod("OnKeyDown", BindingFlags.NonPublic | BindingFlags.Instance).Invoke(picker, new object[] { new KeyEventArgs(Keys.Home) });
                     Check(picker.Text == "USA", "Keyboard Home selects first option");
-                    typeof(JanusSelect).GetMethod("OnKeyDown", BindingFlags.NonPublic | BindingFlags.Instance).Invoke(picker, new object[] { new KeyEventArgs(Keys.End) });
+                    typeof(FlowSelect).GetMethod("OnKeyDown", BindingFlags.NonPublic | BindingFlags.Instance).Invoke(picker, new object[] { new KeyEventArgs(Keys.End) });
                     Check(picker.Text == "GLB", "Keyboard End selects last option");
                     var list = (ListBox)typeof(PromptComposer).GetField("list", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(form);
                     list.SelectedIndex = 1; list.SelectedIndex = 0;
@@ -264,7 +264,7 @@ namespace BrainResearchDock
                 using (VariableEditor editor = new VariableEditor(new PromptWorkflows.WorkflowTemplate { name = "下拉变量", content = "{{模式}}", variables = new Dictionary<string, VariableDefinition> { { "模式", variable } } }))
                 {
                     editor.StartPosition = FormStartPosition.CenterScreen; editor.Show(); Application.DoEvents(); System.Threading.Thread.Sleep(200);
-                    Check(editor.Controls.OfType<TableLayoutPanel>().Single().Controls.OfType<JanusSelect>().Count(item => item.Visible) == 2, "Variable editor shares themed selectors");
+                    Check(editor.Controls.OfType<TableLayoutPanel>().Single().Controls.OfType<FlowSelect>().Count(item => item.Visible) == 2, "Variable editor shares themed selectors");
                     using (Bitmap screenshot = new Bitmap(editor.Width, editor.Height))
                     {
                         using (Graphics g = Graphics.FromImage(screenshot)) g.CopyFromScreen(editor.Location, Point.Empty, screenshot.Size);

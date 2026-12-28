@@ -6,7 +6,7 @@ using System.Reflection;
 using System.Web.Script.Serialization;
 using System.Windows.Forms;
 
-namespace BrainResearchDock
+namespace FlowLaunch
 {
     internal static class SharedVariableTests
     {
@@ -32,11 +32,11 @@ namespace BrainResearchDock
             {
                 editor.Show(); Application.DoEvents();
                 var layout = editor.Controls.OfType<TableLayoutPanel>().Single();
-                var kind = layout.Controls.OfType<JanusSelect>().Single(item => item.AccessibleName == "变量类型");
+                var kind = layout.Controls.OfType<FlowSelect>().Single(item => item.AccessibleName == "变量类型");
                 kind.SelectedIndex = 2;
-                layout.Controls.OfType<JanusInput>().Single(item => item.Editor.Multiline).Editor.Lines = new[] { "发现", "验证" };
-                layout.Controls.OfType<JanusInput>().Single(item => !item.Editor.Multiline).Editor.Text = "验证";
-                layout.Controls.OfType<JanusButton>().Single().PerformClick();
+                layout.Controls.OfType<FlowInput>().Single(item => item.Editor.Multiline).Editor.Lines = new[] { "发现", "验证" };
+                layout.Controls.OfType<FlowInput>().Single(item => !item.Editor.Multiline).Editor.Text = "验证";
+                layout.Controls.OfType<FlowButton>().Single().PerformClick();
                 Check(editor.DialogResult == DialogResult.OK && shared["自定义阶段"].options.SequenceEqual(new[] { "发现", "验证" }) && !template.variables.ContainsKey("自定义阶段"), "Editor publishes a generic shared dropdown without a local copy");
             }
             Check(SharedVariables.Resolve("{{自定义阶段}}", null, shared)["自定义阶段"].@default == "验证", "Another template inherits a user-created shared variable");
@@ -45,8 +45,8 @@ namespace BrainResearchDock
             {
                 editor.Show(); Application.DoEvents();
                 var layout = editor.Controls.OfType<TableLayoutPanel>().Single();
-                Check(layout.Controls.OfType<JanusSelect>().Single(item => item.AccessibleName == "变量类型").SelectedIndex == 2, "Editor identifies inherited shared definitions");
-                layout.Controls.OfType<JanusInput>().Single(item => item.Editor.Multiline).Editor.Text = "未保存";
+                Check(layout.Controls.OfType<FlowSelect>().Single(item => item.AccessibleName == "变量类型").SelectedIndex == 2, "Editor identifies inherited shared definitions");
+                layout.Controls.OfType<FlowInput>().Single(item => item.Editor.Multiline).Editor.Text = "未保存";
                 editor.Close();
             }
             Check(new JavaScriptSerializer().Serialize(shared) == before, "Canceling shared edits never changes the registry");
@@ -54,27 +54,27 @@ namespace BrainResearchDock
             {
                 editor.Show(); Application.DoEvents();
                 var layout = editor.Controls.OfType<TableLayoutPanel>().Single();
-                layout.Controls.OfType<JanusInput>().Single(item => item.Editor.Multiline).Editor.Lines = new[] { "准备", "复核" };
-                layout.Controls.OfType<JanusInput>().Single(item => !item.Editor.Multiline).Editor.Text = "复核";
-                layout.Controls.OfType<JanusButton>().Single().PerformClick();
+                layout.Controls.OfType<FlowInput>().Single(item => item.Editor.Multiline).Editor.Lines = new[] { "准备", "复核" };
+                layout.Controls.OfType<FlowInput>().Single(item => !item.Editor.Multiline).Editor.Text = "复核";
+                layout.Controls.OfType<FlowButton>().Single().PerformClick();
             }
             Check(SharedVariables.Resolve("{{自定义阶段}}", null, shared)["自定义阶段"].options.SequenceEqual(new[] { "准备", "复核" }), "Editing a shared rule changes the values inherited by other templates");
             using (var editor = new VariableEditor(template, shared))
             {
                 editor.Show(); Application.DoEvents();
                 var layout = editor.Controls.OfType<TableLayoutPanel>().Single();
-                layout.Controls.OfType<JanusSelect>().Single(item => item.AccessibleName == "变量类型").SelectedIndex = 1;
-                layout.Controls.OfType<JanusInput>().Single(item => item.Editor.Multiline).Editor.Text = "私有";
-                layout.Controls.OfType<JanusInput>().Single(item => !item.Editor.Multiline).Editor.Text = "私有";
-                layout.Controls.OfType<JanusButton>().Single().PerformClick();
+                layout.Controls.OfType<FlowSelect>().Single(item => item.AccessibleName == "变量类型").SelectedIndex = 1;
+                layout.Controls.OfType<FlowInput>().Single(item => item.Editor.Multiline).Editor.Text = "私有";
+                layout.Controls.OfType<FlowInput>().Single(item => !item.Editor.Multiline).Editor.Text = "私有";
+                layout.Controls.OfType<FlowButton>().Single().PerformClick();
             }
             Check(SharedVariables.Resolve(template.content, template.variables, shared)["自定义阶段"].options.Single() == "私有" && shared["自定义阶段"].options.Length == 2, "Template-only dropdown overrides shared values without changing them");
             using (var editor = new VariableEditor(template, shared))
             {
                 editor.Show(); Application.DoEvents();
                 var layout = editor.Controls.OfType<TableLayoutPanel>().Single();
-                layout.Controls.OfType<JanusSelect>().Single(item => item.AccessibleName == "变量类型").SelectedIndex = 2;
-                layout.Controls.OfType<JanusButton>().Single().PerformClick();
+                layout.Controls.OfType<FlowSelect>().Single(item => item.AccessibleName == "变量类型").SelectedIndex = 2;
+                layout.Controls.OfType<FlowButton>().Single().PerformClick();
             }
             Check(!template.variables.ContainsKey("自定义阶段") && SharedVariables.Resolve(template.content, template.variables, shared)["自定义阶段"].@default == "复核", "Choosing shared again removes the local override");
         }
@@ -132,7 +132,7 @@ namespace BrainResearchDock
                 Check(!SharedVariables.ImportLegacy(locals).ContainsKey("颜色") && locals[0].templates[0].variables["颜色"].options.Single() == "红", "Conflicting legacy definitions remain local instead of being guessed or merged");
                 using (var form = new PromptComposer("SECOND", store.Templates(store.Load()).Where(item => item.SourceId == "new").ToList(), null, new FillingPresetStore(Path.Combine(root, "presets.json"))))
                 {
-                    form.Show(); Application.DoEvents(); var selects = Field<Dictionary<string, JanusSelect>>(form, "selectors");
+                    form.Show(); Application.DoEvents(); var selects = Field<Dictionary<string, FlowSelect>>(form, "selectors");
                     Check(selects.Count == 4 && !selects["股票池"].Enabled, "Inherited placeholders render actual dropdown controls and wait for region");
                     selects["中性化方式"].Text = "COUNTRY"; selects["地区"].Text = "USA"; selects["Delay"].Text = "0"; selects["地区"].Text = "GLB";
                     Check(selects["Delay"].Text == "1" && selects["股票池"].Items.Cast<string>().SequenceEqual(new[] { "TOP3000" }) && selects["中性化方式"].Text == "COUNTRY", "Cross-template shared UI enforces region filtering and independent neutralization");

@@ -6,7 +6,7 @@ using System.Text;
 using System.Threading;
 using System.Web.Script.Serialization;
 
-namespace BrainResearchDock
+namespace FlowLaunch
 {
     internal sealed class FillingPreset
     {
@@ -31,7 +31,7 @@ namespace BrainResearchDock
         internal FillingPresetStore(string path) { Path = System.IO.Path.GetFullPath(path); }
         internal static FillingPresetStore Default
         {
-            get { return new FillingPresetStore(System.IO.Path.Combine(JanusProfile.DataDirectory, "filling-presets.json")); }
+            get { return new FillingPresetStore(System.IO.Path.Combine(FlowProfile.DataDirectory, "filling-presets.json")); }
         }
         private static JavaScriptSerializer Json() { return new JavaScriptSerializer { MaxJsonLength = 16 * 1024 * 1024 }; }
         internal static string ValidName(string name)
@@ -50,7 +50,7 @@ namespace BrainResearchDock
         }
         private T Locked<T>(Func<T> action)
         {
-            using (Mutex mutex = new Mutex(false, JanusProfile.PresetMutexName))
+            using (Mutex mutex = new Mutex(false, FlowProfile.PresetMutexName))
             {
                 bool taken = false;
                 try

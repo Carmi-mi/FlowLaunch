@@ -2,18 +2,26 @@
 using System.Drawing;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Windows.Forms;
 
-namespace BrainResearchDock
+[assembly: AssemblyTitle("FlowLaunch · 启流")]
+[assembly: AssemblyProduct("FlowLaunch · 启流")]
+[assembly: AssemblyDescription("Desktop AI workflow launcher")]
+[assembly: AssemblyVersion("2.0.0.0")]
+[assembly: AssemblyFileVersion("2.0.0.0")]
+
+namespace FlowLaunch
 {
     internal static class PromptToolProgram
     {
-        internal const string MutexName = @"Local\JANUS.Prompts.Singleton.v1";
-        internal const string OpenEventName = @"Local\JANUS.Prompts.Open.v1";
-        internal const string ManageEventName = @"Local\JANUS.Prompts.Manage.v1";
-        internal const string ExitEventName = @"Local\JANUS.Prompts.Exit.v1";
+        internal const string Version = "2.0.0";
+        internal const string MutexName = @"Local\FlowLaunch.Prompts.Singleton.v1";
+        internal const string OpenEventName = @"Local\FlowLaunch.Prompts.Open.v1";
+        internal const string ManageEventName = @"Local\FlowLaunch.Prompts.Manage.v1";
+        internal const string ExitEventName = @"Local\FlowLaunch.Prompts.Exit.v1";
         [DllImport("user32.dll")] private static extern bool SetProcessDPIAware();
 
         private static string ValueAfter(string[] args, string key)
@@ -27,7 +35,8 @@ namespace BrainResearchDock
             if (request != null)
             {
                 string response = ValueAfter(args, "--response");
-                return response == null ? 2 : WorkflowApi.Run(request, response);
+                if(response==null)return 2;
+                FlowProfile.PrepareProfile();return WorkflowApi.Run(request,response);
             }
             string[] allowed = { "--open", "--manage", "--background", "--exit" };
             if (args.Any(a => !allowed.Contains(a))) return 2;
@@ -43,11 +52,11 @@ namespace BrainResearchDock
                 }
                 try
                 {
-                    SetProcessDPIAware(); Application.EnableVisualStyles(); Application.SetCompatibleTextRenderingDefault(false);
+                    FlowProfile.PrepareProfile();SetProcessDPIAware(); Application.EnableVisualStyles(); Application.SetCompatibleTextRenderingDefault(false);
                     using (var context = new PromptToolContext(args.Contains("--manage"), !args.Contains("--background"))) Application.Run(context);
                     return 0;
                 }
-                catch (Exception e) { MessageBox.Show(e.Message, "JANUS 启动失败"); return 1; }
+                catch (Exception e) { MessageBox.Show(e.Message, "FlowLaunch · 启流启动失败"); return 1; }
             }
         }
     }
@@ -64,10 +73,10 @@ namespace BrainResearchDock
 
         internal PromptToolContext(bool manage, bool open)
         {
-            Directory.CreateDirectory(JanusProfile.DataDirectory);
+            Directory.CreateDirectory(FlowProfile.DataDirectory);
             icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath) ?? (Icon)SystemIcons.Application.Clone();
-            sphere = new DockSphere(JanusTheme.LoadCrest(), Path.Combine(JanusProfile.DataDirectory, "position.txt"));
-            sphere.Text = "JANUS 提示词悬浮球"; sphere.Icon = icon;
+            sphere = new DockSphere(FlowTheme.LoadCrest(), Path.Combine(FlowProfile.DataDirectory, "position.txt"));
+            sphere.Text = "FlowLaunch · 启流悬浮球"; sphere.Icon = icon;
             sphere.OpenRequested += delegate { OpenPrompts(); };
             sphere.WorkflowsRequested += delegate { OpenPrompts(); };
             menu = new ContextMenuStrip();
@@ -78,9 +87,9 @@ namespace BrainResearchDock
             toggle.Click += delegate { sphere.Visible = !sphere.Visible; };
             menu.Items.Add(toggle);
             menu.Opening += delegate { toggle.Text = sphere.Visible ? "隐藏悬浮球" : "显示悬浮球"; };
-            menu.Items.Add("退出 JANUS", null, delegate { ExitThread(); });
+            menu.Items.Add("退出 FlowLaunch · 启流", null, delegate { ExitThread(); });
             sphere.DockMenu = menu;
-            tray = new NotifyIcon { Icon = icon, Text = "JANUS · 提示词工具", ContextMenuStrip = menu, Visible = true };
+            tray = new NotifyIcon { Icon = icon, Text = "FlowLaunch · 启流", ContextMenuStrip = menu, Visible = true };
             tray.DoubleClick += delegate { OpenPrompts(); };
             openSignal = new EventWaitHandle(false, EventResetMode.AutoReset, PromptToolProgram.OpenEventName);
             manageSignal = new EventWaitHandle(false, EventResetMode.AutoReset, PromptToolProgram.ManageEventName);

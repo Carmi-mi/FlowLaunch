@@ -8,7 +8,7 @@ using System.Threading.Tasks;
 using System.Web.Script.Serialization;
 using System.Windows.Forms;
 
-namespace BrainResearchDock
+namespace FlowLaunch
 {
     internal static class ClientDeliveryTests
     {
@@ -194,15 +194,15 @@ namespace BrainResearchDock
             using(var composer=new PromptComposer("TEST",templates,uiRoot,new FillingPresetStore(Path.Combine(temp,"presets.json")),workflows)) {
                 composer.Opacity=0;composer.Show();Application.DoEvents();composer.PerformLayout();
                 var flags=BindingFlags.NonPublic|BindingFlags.Instance;
-                var client=(JanusSelect)typeof(PromptComposer).GetField("deliveryClient",flags).GetValue(composer);
-                var project=(JanusSelect)typeof(PromptComposer).GetField("deliveryProject",flags).GetValue(composer);
+                var client=(FlowSelect)typeof(PromptComposer).GetField("deliveryClient",flags).GetValue(composer);
+                var project=(FlowSelect)typeof(PromptComposer).GetField("deliveryProject",flags).GetValue(composer);
                 var preview=(TextBox)typeof(PromptComposer).GetField("preview",flags).GetValue(composer);
                 Check(client.Items.Count==4 && client.SelectedIndex==0,"manual plus three client choices, manual default");
                 Check(!project.Enabled && ((DeliveryProject)project.SelectedItem).Path==uiRoot,"current workflow project default");
                 string before=preview.Text;
                 for(int i=1;i<4;i++){client.SelectedIndex=i;Check(project.Enabled && preview.Text==before,"client choice preserves exact preview");}
                 foreach(int width in new[]{1120,960}) {
-                    composer.Size=new Size(JanusTheme.P(width),JanusTheme.P(width==1120?820:720));composer.PerformLayout();
+                    composer.Size=new Size(FlowTheme.P(width),FlowTheme.P(width==1120?820:720));composer.PerformLayout();
                     var settings=(Control)typeof(PromptComposer).GetField("clientSettings",flags).GetValue(composer);
                     var previewCard=(Control)typeof(PromptComposer).GetField("previewCard",flags).GetValue(composer);
                     Check(!client.Bounds.IntersectsWith(project.Bounds) && !project.Bounds.IntersectsWith(settings.Bounds),"client/project/settings do not overlap");

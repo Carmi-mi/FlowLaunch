@@ -1,6 +1,6 @@
-# 给 AI 的 JANUS 适配任务
+# 给 AI 的 FlowLaunch 适配任务
 
-请在我提供的 JANUS 源码中，为下面的 Windows Agent 添加一个独立适配，保留 Antigravity、Codex、ZCode 与手动点选。
+请在我提供的 FlowLaunch 源码中，为下面的 Windows Agent 添加一个独立适配，保留 Antigravity、Codex、ZCode 与手动点选。
 
 - 产品、版本、界面语言：待填写
 - 安装方式与进程名：待填写
@@ -10,7 +10,7 @@
 
 先读 AGENT-ADAPTER-GUIDE.md、CLIENTS.md 和 src/ClientDelivery.cs。缺少资料时先只读检查本机进程、开始菜单、公开快捷键及 Windows UI Automation；不得编造控件名或快捷键。不要读取账号密码、Cookie、Token 或私人会话；不要使用私有网络接口、DOM/CDP、进程代码注入、验证码或限流绕过，也不要尝试隐藏自动化。
 
-先说明哪些信息已核实、哪些仍未知，再提交最小适配补丁。新增独立 profile ID，扩展 Defaults 与 Validate 并保留内置项目、唯一 ID 和路径/快捷键校验。配置使用 JanusProfile.DataDirectory，不写死个人安装目录。复用已有焦点、取消、剪贴板事务和失败处理。
+先说明哪些信息已核实、哪些仍未知，再提交最小适配补丁。新增独立 profile ID，扩展 Defaults 与 Validate 并保留内置项目、唯一 ID 和路径/快捷键校验。配置使用 FlowProfile.DataDirectory，不写死个人安装目录。复用已有焦点、取消、剪贴板事务和失败处理。
 
 新草稿先确认空白可编辑，项目只接受唯一同名项，不匹配前缀。未知、离线、重复、登录/更新等情况交给人工确认。等待有上限且可取消，失败不自动重试。冷启动及任何人工确认接管后均仅粘贴、清除原发送请求；只有自动选项目成功且用户明确选择发送时才最多发送一次。
 

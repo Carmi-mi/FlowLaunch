@@ -9,7 +9,7 @@ using System.Text;
 using System.Threading;
 using System.Web.Script.Serialization;
 
-namespace BrainResearchDock
+namespace FlowLaunch
 {
     internal static class CommunityTests
     {
@@ -30,9 +30,9 @@ namespace BrainResearchDock
         private static Process Start(string exe, string data, string arguments)
         {
             var info = new ProcessStartInfo(exe, arguments) { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = Path.GetDirectoryName(exe) };
-            info.EnvironmentVariables["JANUS_PROMPTS_DATA_DIR"] = data;
-            info.EnvironmentVariables["JANUS_WORKFLOW_ROOT"] = Path.Combine(data, "must-ignore-full-edition-root");
-            info.EnvironmentVariables.Remove("JANUS_PROMPTS_WORKFLOW_ROOT");
+            info.EnvironmentVariables["FLOWLAUNCH_PROMPTS_DATA_DIR"] = data;
+            info.EnvironmentVariables["FLOWLAUNCH_WORKFLOW_ROOT"] = Path.Combine(data, "must-ignore-full-edition-root");
+            info.EnvironmentVariables.Remove("FLOWLAUNCH_PROMPTS_WORKFLOW_ROOT");
             return Process.Start(info);
         }
         private static void Command(string exe, string data, string arguments)
@@ -61,11 +61,11 @@ namespace BrainResearchDock
         {
             Assembly package = Assembly.LoadFrom(exe);
             foreach (string type in new[] { "Program", "DockContext", "UnifiedDockWindow", "WorkspaceTarget", "PortalViewHost", "ServicePageHost" })
-                Check(package.GetType("BrainResearchDock." + type) == null, "Full-edition type is absent: " + type);
-            Check(package.GetType("BrainResearchDock.PromptToolProgram") != null && package.GetType("BrainResearchDock.CommunityProgram") == null, "JANUS entry point contains no edition label");
+                Check(package.GetType("FlowLaunch." + type) == null, "Full-edition type is absent: " + type);
+            Check(package.GetType("FlowLaunch.PromptToolProgram") != null && package.GetType("FlowLaunch.CommunityProgram") == null, "FlowLaunch entry point contains no edition label");
             Check(!package.GetReferencedAssemblies().Any(a => a.Name.IndexOf("WebView", StringComparison.OrdinalIgnoreCase) >= 0), "Community binary has no WebView dependency");
-            Check(package.GetManifestResourceNames().SequenceEqual(new[] { "FusionCrest.png" }), "Only retained crest artwork is embedded");
-            Check(package.GetType("BrainResearchDock.ClientDelivery") != null && package.GetType("BrainResearchDock.ClientSettingsDialog") != null,"Shipped binary includes client delivery and settings");
+            Check(package.GetManifestResourceNames().SequenceEqual(new[] { "FlowMark.png" }), "Only retained crest artwork is embedded");
+            Check(package.GetType("FlowLaunch.ClientDelivery") != null && package.GetType("FlowLaunch.ClientSettingsDialog") != null,"Shipped binary includes client delivery and settings");
             Check(ClientProfileStore.Defaults().Select(p=>p.id).SequenceEqual(new[]{"antigravity_app","codex_desktop","zcode_desktop"}),"Public defaults expose the three verified clients");
             var store = new WorkflowStore(Path.Combine(root, "projection", "workflows.json"), Path.Combine(Path.GetDirectoryName(exe), "workflows.json"), Path.GetDirectoryName(exe));
             var document = store.Edit(); store.Validate(document);
@@ -78,15 +78,15 @@ namespace BrainResearchDock
         }
         private static void ProfileChecks(string root)
         {
-            Environment.SetEnvironmentVariable("JANUS_PROMPTS_DATA_DIR", null);
-            Check(JanusProfile.DataDirectory == Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "JANUS", "Prompts"), "Default prompt profile is separate from full edition");
+            Environment.SetEnvironmentVariable("FLOWLAUNCH_PROMPTS_DATA_DIR", null);
+            Check(FlowProfile.DataDirectory == Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "FlowLaunch", "Prompts"), "Default prompt profile is separate from full edition");
             string data = Path.Combine(root, "profile");
-            Environment.SetEnvironmentVariable("JANUS_PROMPTS_DATA_DIR", data);
-            Environment.SetEnvironmentVariable("JANUS_WORKFLOW_ROOT", Path.Combine(root, "full-edition-only"));
-            Environment.SetEnvironmentVariable("JANUS_PROMPTS_WORKFLOW_ROOT", null);
+            Environment.SetEnvironmentVariable("FLOWLAUNCH_PROMPTS_DATA_DIR", data);
+            Environment.SetEnvironmentVariable("FLOWLAUNCH_WORKFLOW_ROOT", Path.Combine(root, "full-edition-only"));
+            Environment.SetEnvironmentVariable("FLOWLAUNCH_PROMPTS_WORKFLOW_ROOT", null);
             Check(WorkflowStore.Default.Root == Path.GetFullPath(AppDomain.CurrentDomain.BaseDirectory), "Full-edition environment override is ignored");
             Check(WorkflowStore.Default.UserPath == Path.Combine(data, "workflows.json") && FillingPresetStore.Default.Path == Path.Combine(data, "filling-presets.json"), "Templates and presets use the same isolated community profile");
-            Check(JanusProfile.PresetMutexName.Contains("Prompts") && PromptToolProgram.MutexName.Contains("Prompts") && PromptToolProgram.ExitEventName.Contains("Prompts"), "Process signals and preset lock are separate");
+            Check(FlowProfile.PresetMutexName.Contains("Prompts") && PromptToolProgram.MutexName.Contains("Prompts") && PromptToolProgram.ExitEventName.Contains("Prompts"), "Process signals and preset lock are separate");
             var presets = FillingPresetStore.Default;
             var saved = presets.Save("WRITING", "example-organize", "简体中文/简洁/输入", new Dictionary<string, string> { { "输入内容", "中文\n\"引号\" {{原样}}" } });
             var updated = presets.Update("WRITING", "example-organize", saved.id, "English/正式/更新", new Dictionary<string, string> { { "输入内容", "更新" } });
@@ -200,17 +200,17 @@ namespace BrainResearchDock
             {
                 try
                 {
-                    var sphere = Wait(process.Id, "JANUS 提示词悬浮球");
+                    var sphere = Wait(process.Id, "FlowLaunch · 启流悬浮球");
                     Console.WriteLine("Community live: short click opens wheel");
-                    Click(sphere, 44, 44, 35); var wheel = Wait(process.Id, "JANUS · Workflows");
-                    Check(Find(process.Id, "JANUS · 研投双生工作台") == IntPtr.Zero, "Community sphere opens prompts without a workspace window");
-                    Click(wheel, 140, 140, 35); sphere = Wait(process.Id, "JANUS 提示词悬浮球");
-                    Check(Find(process.Id, "JANUS · Workflows") == IntPtr.Zero, "Community wheel center simply restores the sphere");
+                    Click(sphere, 44, 44, 35); var wheel = Wait(process.Id, "FlowLaunch · 启流 · 工作流");
+                    Check(Find(process.Id, "FlowLaunch · 研投双生工作台") == IntPtr.Zero, "Community sphere opens prompts without a workspace window");
+                    Click(wheel, 140, 140, 35); sphere = Wait(process.Id, "FlowLaunch · 启流悬浮球");
+                    Check(Find(process.Id, "FlowLaunch · 启流 · 工作流") == IntPtr.Zero, "Community wheel center simply restores the sphere");
                     Console.WriteLine("Community live: long press opens wheel");
-                    Click(sphere, 44, 44, 650); wheel = Wait(process.Id, "JANUS · Workflows");
+                    Click(sphere, 44, 44, 650); wheel = Wait(process.Id, "FlowLaunch · 启流 · 工作流");
                     Check(wheel != IntPtr.Zero, "Long press opens the same prompt tool");
-                    Click(wheel, 140, 46, 35); var composer = Wait(process.Id, "JANUS · WRITING · 工作流提示词");
-                    Check(composer != IntPtr.Zero && Find(process.Id, "JANUS 提示词悬浮球") != IntPtr.Zero, "Selecting a workflow opens its composer and restores sphere");
+                    Click(wheel, 140, 46, 35); var composer = Wait(process.Id, "FlowLaunch · 启流 · WRITING");
+                    Check(composer != IntPtr.Zero && Find(process.Id, "FlowLaunch · 启流悬浮球") != IntPtr.Zero, "Selecting a workflow opens its composer and restores sphere");
                     ShowWindow(composer, 6); Thread.Sleep(120); Click(sphere, 44, 44, 35);
                     for (int i = 0; i < 30 && IsIconic(composer); i++) Thread.Sleep(50);
                     Check(!IsIconic(composer), "Sphere restores existing minimized prompt composer");
@@ -219,7 +219,7 @@ namespace BrainResearchDock
                     Check(((object[])liveRead["result"]).Length == 2 && !process.HasExited && IsWindowVisible(composer), "API remains available while the tool UI is running");
                     Command(exe, data, "--open");
                     Check(!process.HasExited, "Second launch signals the existing community process");
-                    Command(exe, data, "--manage"); Wait(process.Id, "JANUS · 工作流与提示词管理");
+                    Command(exe, data, "--manage"); Wait(process.Id, "FlowLaunch · 启流 · 工作流与提示词管理");
                     Check(!File.Exists(Path.Combine(data, "workflows.json")), "Opening sample UI does not silently persist or import configuration");
                     Command(exe, data, "--exit");
                     Check(process.WaitForExit(5000), "Community process exits through its own signal");

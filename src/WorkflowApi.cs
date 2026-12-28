@@ -6,7 +6,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Web.Script.Serialization;
 
-namespace BrainResearchDock
+namespace FlowLaunch
 {
     internal static class WorkflowApi
     {

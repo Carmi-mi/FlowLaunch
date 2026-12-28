@@ -7,7 +7,7 @@ using System.Runtime.InteropServices;
 using System.Threading;
 using System.Windows.Forms;
 
-namespace BrainResearchDock
+namespace FlowLaunch
 {
     internal static class TerminalThemeTests
     {
@@ -26,12 +26,12 @@ namespace BrainResearchDock
         private static double Contrast(Color a, Color b) { double x = Luminance(a), y = Luminance(b); return (Math.Max(x, y) + .05) / (Math.Min(x, y) + .05); }
         private static void Run(string root)
         {
-            Check(Contrast(JanusTheme.PrimaryInk, JanusTheme.Primary) >= 4.5 && Contrast(JanusTheme.PrimaryInk, JanusTheme.PrimaryHover) >= 4.5, "Primary normal and hover colors meet AA text contrast");
-            Console.WriteLine("Primary contrast normal/hover: " + Contrast(JanusTheme.PrimaryInk, JanusTheme.Primary).ToString("F3") + "/" + Contrast(JanusTheme.PrimaryInk, JanusTheme.PrimaryHover).ToString("F3"));
-            using (var host = new Form { Opacity = 0, ClientSize = new Size(640, 400), BackColor = JanusTheme.Panel })
-            using (var card = new JanusCard { Bounds = new Rectangle(10, 10, 500, 150), Title = "填写变量 · 1/4", HeaderDivider = false, ProgressHeader = true })
-            using (var select = new JanusSelect { Bounds = new Rectangle(10, 180, 300, 38), AccessibleName = "下拉状态", Placeholder = "请先选择地区" })
-            using (var input = new JanusInput(new TextBox()) { Bounds = new Rectangle(10, 240, 300, 38) })
+            Check(Contrast(FlowTheme.PrimaryInk, FlowTheme.Primary) >= 4.5 && Contrast(FlowTheme.PrimaryInk, FlowTheme.PrimaryHover) >= 4.5, "Primary normal and hover colors meet AA text contrast");
+            Console.WriteLine("Primary contrast normal/hover: " + Contrast(FlowTheme.PrimaryInk, FlowTheme.Primary).ToString("F3") + "/" + Contrast(FlowTheme.PrimaryInk, FlowTheme.PrimaryHover).ToString("F3"));
+            using (var host = new Form { Opacity = 0, ClientSize = new Size(640, 400), BackColor = FlowTheme.Panel })
+            using (var card = new FlowCard { Bounds = new Rectangle(10, 10, 500, 150), Title = "填写变量 · 1/4", HeaderDivider = false, ProgressHeader = true })
+            using (var select = new FlowSelect { Bounds = new Rectangle(10, 180, 300, 38), AccessibleName = "下拉状态", Placeholder = "请先选择地区" })
+            using (var input = new FlowInput(new TextBox()) { Bounds = new Rectangle(10, 240, 300, 38) })
             {
                 host.Controls.AddRange(new Control[] { card, select, input }); host.Show(); Application.DoEvents();
                 using (Picture(card)) { } Pump(280);
@@ -41,8 +41,8 @@ namespace BrainResearchDock
                 Pump(180); Check(Math.Abs(card.DisplayedProgress - .75) < .001, "220ms animation settles exactly on the new ratio");
                 using (var image = Picture(card))
                 {
-                    int x = JanusTheme.P(22) + (int)((card.Width - JanusTheme.P(44)) * .75);
-                    Check(image.GetPixel(x - 2, JanusTheme.P(58)).ToArgb() == JanusTheme.Gold.ToArgb() && image.GetPixel(x + 2, JanusTheme.P(58)).ToArgb() == JanusTheme.Divider.ToArgb(), "Two-pixel progress fill ends at the actual ratio");
+                    int x = FlowTheme.P(22) + (int)((card.Width - FlowTheme.P(44)) * .75);
+                    Check(image.GetPixel(x - 2, FlowTheme.P(58)).ToArgb() == FlowTheme.Gold.ToArgb() && image.GetPixel(x + 2, FlowTheme.P(58)).ToArgb() == FlowTheme.Divider.ToArgb(), "Two-pixel progress fill ends at the actual ratio");
                     image.Save(Path.Combine(root, "progress.png"));
                 }
                 select.Items.AddRange(new object[] { "值甲", "值乙" }); select.Enabled = false;
@@ -70,8 +70,8 @@ namespace BrainResearchDock
             {
                 using (var window = new Form { Opacity = 0, ClientSize = new Size(440, 160) })
                 {
-                    var transient = new JanusCard { Dock = DockStyle.Fill, ProgressHeader = true, Title = "填写变量 · 1/3" };
-                    transient.Controls.Add(new JanusButton("操作") { Quiet = true, Outline = true, Location = new Point(30, 90) });
+                    var transient = new FlowCard { Dock = DockStyle.Fill, ProgressHeader = true, Title = "填写变量 · 1/3" };
+                    transient.Controls.Add(new FlowButton("操作") { Quiet = true, Outline = true, Location = new Point(30, 90) });
                     window.Controls.Add(transient); window.Show(); using (Picture(transient)) { } Pump(20);
                     transient.Title = "填写变量 · 2/3"; using (Picture(transient)) { } window.Close();
                 }
@@ -84,24 +84,24 @@ namespace BrainResearchDock
             {
                 form.Opacity = 0; form.Show(); Application.DoEvents();
                 var preview = Field<TextBox>(form, "preview");
-                Check(preview.BackColor == JanusTheme.Input && preview.ForeColor == JanusTheme.Ink, "Main preview is dark with warm-white readable text");
-                string original = preview.Text; Field<JanusButton>(form, "copy").Focus(); Application.DoEvents();
-                Check(preview.Text == original && form.Controls.OfType<JanusButton>().Count(b => b.Visible && b.Primary) == 1, "One solid primary action and focus-only changes leave preview text intact");
-                Check(Field<JanusButton>(form, "submit").Right < Field<JanusButton>(form, "paste").Left, "Send remains a secondary action before the rightmost paste primary");
-                var status = Field<Label>(form, "status"); Check(form.ClientSize.Height - status.Bottom >= JanusTheme.P(10), "Status text has at least ten logical pixels of bottom clearance");
-                var preset = Field<JanusSelect>(form, "presetChoice");
-                Check(new[] { "presetSave", "presetUpdate", "presetDelete" }.All(n => Field<JanusButton>(form, n).Height == preset.Height), "Preset selector and action group have equal heights");
-                Check(Field<JanusButton>(form, "presetSave").AccentOutline && Field<JanusButton>(form, "back").Outline, "Preset and navigation actions have visible, restrained boundaries");
+                Check(preview.BackColor == FlowTheme.Preview && preview.ForeColor == FlowTheme.Ink, "Main preview uses the light preview surface and readable dark text");
+                string original = preview.Text; Field<FlowButton>(form, "copy").Focus(); Application.DoEvents();
+                Check(preview.Text == original && form.Controls.OfType<FlowButton>().Count(b => b.Visible && b.Primary) == 1, "One solid primary action and focus-only changes leave preview text intact");
+                Check(Field<FlowButton>(form, "submit").Right < Field<FlowButton>(form, "paste").Left, "Send remains a secondary action before the rightmost paste primary");
+                var status = Field<Label>(form, "status"); Check(form.ClientSize.Height - status.Bottom >= FlowTheme.P(10), "Status text has at least ten logical pixels of bottom clearance");
+                var preset = Field<FlowSelect>(form, "presetChoice");
+                Check(new[] { "presetSave", "presetUpdate", "presetDelete" }.All(n => Field<FlowButton>(form, n).Height == preset.Height), "Preset selector and action group have equal heights");
+                Check(Field<FlowButton>(form, "presetSave").AccentOutline && Field<FlowButton>(form, "back").Outline, "Preset and navigation actions have visible, restrained boundaries");
                 using (var image = Picture(form)) image.Save(Path.Combine(root, "filling.png"));
                 form.ManageLibrary(); Application.DoEvents(); var manager = Field<WorkflowManager>(form, "managementView");
-                var directory = Field<JanusInput>(manager, "directoryFrame"); var browse = Field<JanusButton>(manager, "browse");
+                var directory = Field<FlowInput>(manager, "directoryFrame"); var browse = Field<FlowButton>(manager, "browse");
                 Check(directory.Height == browse.Height && directory.Top == browse.Top, "Directory input and browsing action align and share their height");
-                Check(Field<JanusButton>(manager, "save").Size == Field<JanusButton>(form, "paste").Size, "Both view primary actions use the same size");
-                Check(Field<JanusCard>(manager, "workflowCard").BackColor == Field<ListBox>(manager, "workflows").BackColor, "Management list and card share a single surface");
+                Check(Field<FlowButton>(manager, "save").Size == Field<FlowButton>(form, "paste").Size, "Both view primary actions use the same size");
+                Check(Field<FlowCard>(manager, "workflowCard").BackColor == Field<ListBox>(manager, "workflows").BackColor, "Management list and card share a single surface");
                 foreach (var name in new[] { "deleteWorkflow", "deleteTemplate" })
                 {
-                    var deletion = Field<JanusButton>(manager, name);
-                    Check(deletion.Danger && deletion.Outline && deletion.Quiet == Field<JanusButton>(form, "presetDelete").Quiet, "All deletion actions use the same shared semantic style");
+                    var deletion = Field<FlowButton>(manager, name);
+                    Check(deletion.Danger && deletion.Outline && deletion.Quiet == Field<FlowButton>(form, "presetDelete").Quiet, "All deletion actions use the same shared semantic style");
                     Event(deletion, "OnMouseEnter"); using (var image = Picture(deletion)) image.Save(Path.Combine(root, name + "-hover.png")); Event(deletion, "OnMouseLeave");
                 }
                 using (var image = Picture(form)) image.Save(Path.Combine(root, "management.png"));

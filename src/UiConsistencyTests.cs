@@ -6,7 +6,7 @@ using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
-namespace BrainResearchDock
+namespace FlowLaunch
 {
     internal static class UiConsistencyTests
     {
@@ -24,8 +24,8 @@ namespace BrainResearchDock
         private static void Buttons(string root)
         {
             using (var host = new Form())
-            using (var normal = new JanusButton("操作") { Size = new Size(120, 40) })
-            using (var quiet = new JanusButton("操作") { Quiet = true, Size = normal.Size, Location = new Point(130, 0) })
+            using (var normal = new FlowButton("操作") { Size = new Size(120, 40) })
+            using (var quiet = new FlowButton("操作") { Quiet = true, Size = normal.Size, Location = new Point(130, 0) })
             {
                 host.Controls.Add(normal); host.Controls.Add(quiet);
                 using (var original = Image(normal))
@@ -83,8 +83,8 @@ namespace BrainResearchDock
                 {
                     gradient.Paint += delegate(object sender, PaintEventArgs e)
                     {
-                        using (var fill = new System.Drawing.Drawing2D.LinearGradientBrush(gradient.ClientRectangle, JanusTheme.Panel, JanusTheme.Background, 0f)) e.Graphics.FillRectangle(fill, gradient.ClientRectangle);
-                        using (var font = JanusTheme.Font(13)) JanusTheme.Text(e.Graphics, "不应出现在按钮内的标题", font, JanusTheme.GoldLight, new Rectangle(0, 0, 280, 28), ContentAlignment.MiddleLeft);
+                        using (var fill = new System.Drawing.Drawing2D.LinearGradientBrush(gradient.ClientRectangle, FlowTheme.Panel, FlowTheme.Background, 0f)) e.Graphics.FillRectangle(fill, gradient.ClientRectangle);
+                        using (var font = FlowTheme.Font(13)) FlowTheme.Text(e.Graphics, "不应出现在按钮内的标题", font, FlowTheme.GoldLight, new Rectangle(0, 0, 280, 28), ContentAlignment.MiddleLeft);
                     };
                     using (var backdrop = Image(gradient))
                     {
@@ -106,14 +106,14 @@ namespace BrainResearchDock
             foreach (Control child in parent.Controls)
             {
                 if (!child.Visible) continue;
-                if (child is JanusButton || child is JanusInput || child is JanusSelect)
+                if (child is FlowButton || child is FlowInput || child is FlowSelect)
                     Check(child.Width > 0 && child.Height > 0 && parent.ClientRectangle.Contains(child.Bounds), "Interactive control stays inside its container: " + child.AccessibleName + "/" + child.Text);
                 Bounds(child);
             }
         }
         private static void Run(string root)
         {
-            using (var checkbox = new JanusCheckBox { Text = "选填", Size = new Size(120, 30) })
+            using (var checkbox = new FlowCheckBox { Text = "选填", Size = new Size(120, 30) })
             using (var original = Image(checkbox))
             {
                 checkbox.Checked = true;
@@ -133,39 +133,39 @@ namespace BrainResearchDock
             using (var form = new PromptComposer("EMPTY", store.Templates(store.Load()), "", new FillingPresetStore(Path.Combine(root, "presets.json")), store))
             {
                 form.Opacity = 0; form.Show(); Application.DoEvents();
-                foreach (var size in new[] { form.MinimumSize, new Size(JanusTheme.P(1120), JanusTheme.P(820)), new Size(JanusTheme.P(1440), JanusTheme.P(960)) })
+                foreach (var size in new[] { form.MinimumSize, new Size(FlowTheme.P(1120), FlowTheme.P(820)), new Size(FlowTheme.P(1440), FlowTheme.P(960)) })
                 {
                     form.Size = size; form.PerformLayout(); Bounds(form);
-                    var actions = new[] { "tuning", "drag", "copy", "submit", "paste" }.Select(name => Field<JanusButton>(form, name)).ToArray();
-                    for (int i = 1; i < actions.Length; i++) Check(!actions[i - 1].Bounds.IntersectsWith(actions[i].Bounds), "Output actions do not overlap at supported widths");
-                    var navigation = Field<JanusButton>(form, "manager");
-                    Check(actions.All(action => action.Top == navigation.Top && action.Height == navigation.Height), "Sidebar and content footer actions share one baseline and height");
-                    Check(navigation.Top - (form.Height - JanusTheme.P(104)) == form.Height - navigation.Bottom, "Filling actions are vertically centered in the footer");
-                    Check(Field<JanusCard>(form, "taskCard").Top == JanusTheme.P(80), "Compact header gives the content twelve more logical pixels");
-                    using (var card = Image(Field<JanusCard>(form, "taskCard")))
+                    var actions = new[] { "tuning", "drag", "copy", "submit", "paste" }.Select(name => Field<FlowButton>(form, name)).ToArray();
+                    for (int i = 1; i < actions.Length; i++) Check(!form.RectangleToClient(actions[i-1].RectangleToScreen(actions[i-1].ClientRectangle)).IntersectsWith(form.RectangleToClient(actions[i].RectangleToScreen(actions[i].ClientRectangle))), "Output actions do not overlap at supported widths");
+                    var navigation = Field<FlowButton>(form, "manager");
+                    Check(new[]{"copy","submit","paste"}.Select(n=>Field<FlowButton>(form,n)).All(action=>action.Top==Field<FlowButton>(form,"paste").Top && action.Height==Field<FlowButton>(form,"paste").Height),"Copy/send/paste actions share a baseline and height");
+                    Check(navigation.Left==Field<FlowButton>(form,"tuning").Left && navigation.Bottom<Field<FlowButton>(form,"tuning").Top,"Management and settings remain separated in the sidebar footer");
+                    Check(Field<FlowCard>(form,"taskCard").Top>=Field<ListBox>(form,"list").Bottom,"Task parameters begin below the template tabs");
+                    using (var card = Image(Field<FlowCard>(form, "taskCard")))
                     {
                         bool noDivider = true;
-                        for (int x = JanusTheme.P(24); x < card.Width - JanusTheme.P(24); x++) if (card.GetPixel(x, JanusTheme.P(58)).ToArgb() == JanusTheme.Border.ToArgb()) noDivider = false;
+                        for (int x = FlowTheme.P(24); x < card.Width - FlowTheme.P(24); x++) if (card.GetPixel(x, FlowTheme.P(58)).ToArgb() == FlowTheme.Border.ToArgb()) noDivider = false;
                         Check(noDivider, "Preset selector has no redundant header divider above it");
                     }
                     using (var image = Image(form))
                     {
-                        int dividerY = form.Height - JanusTheme.P(104);
+                        int dividerY = Field<FlowSelect>(form,"deliveryClient").Top-FlowTheme.P(32);
                         bool continuous = true;
-                        for (int x = JanusTheme.P(3); x < form.Width - JanusTheme.P(3); x++) if (image.GetPixel(x, dividerY).ToArgb() != JanusTheme.Divider.ToArgb()) continuous = false;
-                        Check(continuous, "Footer separator is continuous across the sidebar, junction and content");
+                        for (int x = FlowTheme.P(226); x < form.Width - FlowTheme.P(3); x++) if (image.GetPixel(x, dividerY).ToArgb() != FlowTheme.Divider.ToArgb()) continuous = false;
+                        Check(continuous, "Content footer separator is continuous above target/action controls");
                         image.Save(Path.Combine(root, "filling-" + size.Width + ".png"));
                     }
                     form.ManageLibrary(); Application.DoEvents(); Bounds(form);
                     var manager = Field<WorkflowManager>(form, "managementView");
-                    var save = Field<JanusButton>(manager, "save");
-                    Check(form.PointToClient(manager.PointToScreen(save.Location)).Y == navigation.Top && Field<JanusButton>(manager, "location").Top == save.Top, "Management footer actions use the same centered row as filling");
+                    var save = Field<FlowButton>(manager, "save");
+                    Check(Field<FlowButton>(manager,"location").Top==save.Top && save.Top>Field<FlowCard>(manager,"editorCard").Bottom,"Management actions share a clear footer row below the editor");
                     Check(Field<TextBox>(manager, "directory").Text == "", "Optional directory input remains visibly empty rather than silently filling a root path");
                     using (var image = Image(form))
                     {
-                        bool continuous = true; int dividerY = form.Height - JanusTheme.P(104);
-                        for (int x = JanusTheme.P(3); x < form.Width - JanusTheme.P(3); x++) if (image.GetPixel(x, dividerY).ToArgb() != JanusTheme.Divider.ToArgb()) continuous = false;
-                        Check(continuous, "Embedded management uses the same continuous footer separator");
+                        bool continuous = true; int dividerY = form.PointToClient(manager.PointToScreen(new Point(0,manager.Height-FlowTheme.P(104)+FlowTheme.P(1)))).Y;
+                        for (int x = FlowTheme.P(3); x < form.Width - FlowTheme.P(3); x++) if (image.GetPixel(x, dividerY).ToArgb() != FlowTheme.Divider.ToArgb()) continuous = false;
+                        Check(continuous, "Embedded management retains a continuous separator above its actions");
                         image.Save(Path.Combine(root, "management-" + size.Width + ".png"));
                     }
                     Check(form.ReturnToFilling(), "Audit navigation returns without writing configuration");

@@ -11,9 +11,9 @@ using System.Threading.Tasks;
 using System.Web.Script.Serialization;
 using System.Windows.Forms;
 
-namespace BrainResearchDock
+namespace FlowLaunch
 {
-    // JANUS reads the existing library without migrating or writing PromptDock data.
+    // FlowLaunch reads the existing library without migrating or writing PromptDock data.
     internal sealed class PromptTemplate
     {
         internal string Name, Content, ProjectPath, SourceId;
@@ -60,7 +60,7 @@ namespace BrainResearchDock
                 var workflow = definitions.FirstOrDefault(w => string.Equals(w.name, group, StringComparison.OrdinalIgnoreCase)) ?? definitions.FirstOrDefault();
                 var items = workflow == null ? new List<PromptTemplate>() : store.Templates(definitions).Where(t => t.Tags.Contains(workflow.name)).ToList();
                 if (active != null && !active.IsDisposed) active.Close();
-                var composer = new PromptComposer(workflow == null ? "JANUS" : workflow.name, items, workflow == null ? store.Root : store.DirectoryFor(workflow), FillingPresetStore.Default, store);
+                var composer = new PromptComposer(workflow == null ? "FlowLaunch" : workflow.name, items, workflow == null ? store.Root : store.DirectoryFor(workflow), FillingPresetStore.Default, store);
                 AttachComposer(composer, owner as Form, openPortal);
                 composer.Show(); composer.ManageLibrary(); return false;
             }
@@ -115,8 +115,8 @@ namespace BrainResearchDock
             Text = "选择目标输入框"; FormBorderStyle = FormBorderStyle.None; ShowInTaskbar = false; TopMost = true;
             StartPosition = FormStartPosition.Manual;
             Rectangle area = Screen.FromPoint(Cursor.Position).WorkingArea;
-            Bounds = new Rectangle(area.Left + (area.Width - 620) / 2, area.Top + 12, 620, 48);
-            BackColor = Color.FromArgb(24, 49, 54); ForeColor = Color.Wheat;
+            Bounds = new Rectangle(area.Left + (area.Width - FlowTheme.P(620)) / 2, area.Top + FlowTheme.P(12), FlowTheme.P(620), FlowTheme.P(48));
+            BackColor = FlowTheme.Hover; ForeColor = FlowTheme.Ink;
             Controls.Add(new Label { Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleCenter, Font = new Font("Microsoft YaHei UI", 11), Text = "点击 Agent 输入框 → " + (send ? "粘贴并发送" : "仅粘贴") + "    ·    Esc 取消 / 20 秒超时" });
         }
         protected override bool ShowWithoutActivation { get { return true; } }

@@ -6,7 +6,7 @@ using System.Linq;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
-namespace BrainResearchDock
+namespace FlowLaunch
 {
     internal static class VariableEditorTests
     {
@@ -22,8 +22,8 @@ namespace BrainResearchDock
             } };
         }
         private static TableLayoutPanel Layout(VariableEditor editor) { return editor.Controls.OfType<TableLayoutPanel>().Single(); }
-        private static JanusSelect Choice(VariableEditor editor, string name) { return Layout(editor).Controls.OfType<JanusSelect>().Single(item => item.AccessibleName == name); }
-        private static JanusInput Input(VariableEditor editor, string name) { return Layout(editor).Controls.OfType<JanusInput>().Single(item => item.Editor.AccessibleName == name); }
+        private static FlowSelect Choice(VariableEditor editor, string name) { return Layout(editor).Controls.OfType<FlowSelect>().Single(item => item.AccessibleName == name); }
+        private static FlowInput Input(VariableEditor editor, string name) { return Layout(editor).Controls.OfType<FlowInput>().Single(item => item.Editor.AccessibleName == name); }
         private static void Screenshot(Form form, string path)
         {
             form.PerformLayout(); Application.DoEvents();
@@ -34,7 +34,7 @@ namespace BrainResearchDock
             using (var editor = new VariableEditor(Template()))
             {
                 editor.Show(); Choice(editor, "变量").Text = "股票池"; Application.DoEvents();
-                var inputs = Layout(editor).Controls.OfType<JanusInput>().ToArray();
+                var inputs = Layout(editor).Controls.OfType<FlowInput>().ToArray();
                 var options = inputs.Single(item => item.Editor.Multiline).Editor;
                 var initial = inputs.Single(item => !item.Editor.Multiline).Editor;
                 Console.WriteLine("Existing grouped options textbox height: " + options.Height);
@@ -47,7 +47,7 @@ namespace BrainResearchDock
                 Console.WriteLine("Existing free-text default supports multiline: " + initial.Multiline);
             }
         }
-        private static void ExpandedInput(JanusInput input, bool accept, string text)
+        private static void ExpandedInput(FlowInput input, bool accept, string text)
         {
             bool seen = false; Exception error = null;
             using (var timer = new Timer { Interval = 70 })
@@ -65,7 +65,7 @@ namespace BrainResearchDock
                     catch (Exception e) { error = e; }
                     dialog.DialogResult = accept && error == null ? DialogResult.OK : DialogResult.Cancel; dialog.Close();
                 };
-                timer.Start(); input.Controls.OfType<JanusButton>().Single().PerformClick();
+                timer.Start(); input.Controls.OfType<FlowButton>().Single().PerformClick();
             }
             if (error != null) throw error;
             Check(seen, "Input expansion button opens an editor");
@@ -77,7 +77,7 @@ namespace BrainResearchDock
             {
                 editor.Show(); Choice(editor, "变量").Text = "股票池"; Application.DoEvents();
                 var options = Input(editor, "可选值").Editor; var initial = Input(editor, "默认值").Editor;
-                Check(options.Height >= JanusTheme.P(140), "Grouped dropdown options retain a useful multiline editing area");
+                Check(options.Height >= FlowTheme.P(140), "Grouped dropdown options retain a useful multiline editing area");
                 Check(!options.WordWrap && options.AcceptsReturn, "Each option stays on its own logical line while editing");
                 options.Lines = new[] { "TOP3000", "TOP1000" }; initial.Text = "TOP1000"; Layout(editor).Controls.OfType<CheckBox>().Single().Checked = true;
                 Choice(editor, "变量类型").SelectedIndex = 0; Choice(editor, "变量类型").SelectedIndex = 1;
@@ -92,7 +92,7 @@ namespace BrainResearchDock
                 Check(options.Lines.Contains("TOP200"), "Canceling expansion preserves current options");
                 Screenshot(editor, Path.Combine(root, "variable-editor-after.png"));
                 Choice(editor, "变量").Text = "说明"; Application.DoEvents();
-                Check(initial.Multiline && initial.AcceptsReturn && initial.Height >= JanusTheme.P(200), "Free-text defaults get a multiline editor instead of a small single line");
+                Check(initial.Multiline && initial.AcceptsReturn && initial.Height >= FlowTheme.P(200), "Free-text defaults get a multiline editor instead of a small single line");
                 Check(!Input(editor, "可选值").Visible, "Free-text mode does not waste space on disabled select options");
                 string text = "第一行\r\n第二行：保留 {{字面变量}} 和 \"引号\"";
                 ExpandedInput(Input(editor, "默认值"), true, text);
@@ -100,7 +100,7 @@ namespace BrainResearchDock
                 Screenshot(editor, Path.Combine(root, "variable-default-after.png"));
                 Choice(editor, "变量").Text = "股票池"; Choice(editor, "变量").Text = "说明";
                 Check(initial.Text == text, "Switching variables preserves the edited multiline default");
-                Layout(editor).Controls.OfType<JanusButton>().Single().PerformClick();
+                Layout(editor).Controls.OfType<FlowButton>().Single().PerformClick();
                 Check(editor.DialogResult == DialogResult.OK && template.variables["说明"].@default == text, "Saving retains multiline defaults");
             }
             var pool = template.variables["股票池"];
@@ -124,7 +124,7 @@ namespace BrainResearchDock
             using (var form = new PromptComposer("EXAMPLE", new List<PromptTemplate> { new PromptTemplate { Name = "长输入", Content = "说明：{{任务描述}}" } }, ".", new FillingPresetStore(Path.Combine(root, "presets.json"))))
             {
                 form.Show(); Application.DoEvents();
-                var frame = Descendants(form).OfType<JanusInput>().Single(item => item.Editor.AccessibleName == "任务描述");
+                var frame = Descendants(form).OfType<FlowInput>().Single(item => item.Editor.AccessibleName == "任务描述");
                 Check(frame.Editor.Focused, "Opening a template focuses the variable text rather than its expansion button");
                 ExpandedInput(frame, true, "第一段\r\n第二段 {{保留字面}}");
                 var preview = Descendants(form).OfType<TextBox>().Single(item => item.AccessibleName == "完整提示词预览，点击展开编辑");

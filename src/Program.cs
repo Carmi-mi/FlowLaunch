@@ -14,7 +14,7 @@ using System.Threading.Tasks;
 using System.Web.Script.Serialization;
 using System.Windows.Forms;
 
-namespace BrainResearchDock
+namespace FlowLaunch
 {
     internal sealed class DockSphere : Form
     {
@@ -23,7 +23,7 @@ namespace BrainResearchDock
         private readonly ToolTip toolTip;
 
         private const int Pad = 8;
-        private const int BodySize = JanusTheme.CrestDiameter;
+        private const int BodySize = FlowTheme.CrestDiameter;
 
         private Point startLocation;
         private readonly SphereGesture gesture = new SphereGesture();
@@ -74,7 +74,7 @@ namespace BrainResearchDock
                 Capture = false;
                 if (WorkflowsRequested != null) WorkflowsRequested(this, EventArgs.Empty);
             };
-            Text = "JANUS 悬浮球";
+            Text = "FlowLaunch 悬浮球";
             FormBorderStyle = FormBorderStyle.None;
             ShowInTaskbar = false;
             TopMost = true;
@@ -89,7 +89,7 @@ namespace BrainResearchDock
                 AutoPopDelay = 3500,
                 ShowAlways = true
             };
-            toolTip.SetToolTip(this, "JANUS · 单击或长按展开提示词 · 拖动移动 · 右键菜单");
+            toolTip.SetToolTip(this, "FlowLaunch · 单击或长按展开提示词 · 拖动移动 · 右键菜单");
 
             Rectangle area = Screen.PrimaryScreen.WorkingArea;
             Location = new Point(area.Right - Width - 20, area.Top + (area.Height - Height) / 2);
@@ -153,8 +153,8 @@ namespace BrainResearchDock
                 {
                     using (LinearGradientBrush haloBrush = new LinearGradientBrush(
                         sphereRect,
-                        Color.FromArgb(220, 245, 158, 11),
-                        Color.FromArgb(220, 45, 212, 191),
+                        Color.FromArgb(220,233,129,57),
+                        Color.FromArgb(220,22,140,152),
                         45f))
                     using (Pen haloPen = new Pen(haloBrush, 3.2f))
                     {
@@ -172,7 +172,7 @@ namespace BrainResearchDock
                 }
 
                 // Subtle brass specular rim
-                using (Pen rimPen = new Pen(Color.FromArgb(hovering ? 255 : 210, 215, 190, 143), 1.4f))
+                using (Pen rimPen = new Pen(Color.FromArgb(hovering ? 255 : 210,22,140,152), 1.4f))
                 {
                     g.DrawEllipse(rimPen, sphereRect);
                 }

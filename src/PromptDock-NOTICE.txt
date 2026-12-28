@@ -1,4 +1,4 @@
-JANUS Windows prompt delivery implementation
+FlowLaunch Windows prompt delivery implementation
 
 NativeAgentDelivery.cs adapts the Windows clipboard snapshot/restore and
 checked SendInput behavior of PromptDock 2.1.3 (the Windows fork of PromptKey).

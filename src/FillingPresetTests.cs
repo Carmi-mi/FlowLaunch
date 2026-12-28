@@ -8,7 +8,7 @@ using System.Runtime.InteropServices;
 using System.Threading;
 using System.Windows.Forms;
 
-namespace BrainResearchDock
+namespace FlowLaunch
 {
     internal static class FillingPresetTests
     {
@@ -99,12 +99,12 @@ namespace BrainResearchDock
             using (PromptComposer form = new PromptComposer("THEMIS", new List<PromptTemplate> { market, new PromptTemplate { Name = "续接", SourceId = "resume", Content = "{{研究ID}}" } }, null, store))
             {
                 form.Show(); Application.DoEvents();
-                var choice = Field<JanusSelect>(form, "presetChoice");
+                var choice = Field<FlowSelect>(form, "presetChoice");
                 var inputs = Field<Dictionary<string, TextBox>>(form, "values");
-                var selectors = Field<Dictionary<string, JanusSelect>>(form, "selectors");
+                var selectors = Field<Dictionary<string, FlowSelect>>(form, "selectors");
                 var preview = Field<TextBox>(form, "preview");
-                var saveButton = Field<JanusButton>(form, "presetSave");
-                var updateButton = Field<JanusButton>(form, "presetUpdate");
+                var saveButton = Field<FlowButton>(form, "presetSave");
+                var updateButton = Field<FlowButton>(form, "presetUpdate");
                 Check(choice.Items.Cast<string>().SequenceEqual(new[] { "欧洲常用", "旧配置" }), "Form lists only presets for its workflow and template");
                 Check(inputs["数据集"].Text == "" && choice.SelectedIndex == -1 && !updateButton.Enabled, "Opening does not apply a preset or enable update without a selection");
                 string unchanged = File.ReadAllText(store.Path); bool noSelection = false, emptyName = false;
@@ -145,8 +145,8 @@ namespace BrainResearchDock
                 choice.DroppedDown = true; Application.DoEvents();
                 Capture(form, Path.Combine(output, "workflow-presets-open.png")); choice.DroppedDown = false;
                 form.Size = form.MinimumSize; form.PerformLayout(); Application.DoEvents();
-                var deleteButton = Field<JanusButton>(form, "presetDelete"); var card = Field<JanusCard>(form, "taskCard");
-                Check(card.ClientRectangle.Contains(choice.Bounds) && !choice.Bounds.IntersectsWith(saveButton.Bounds) && !saveButton.Bounds.IntersectsWith(updateButton.Bounds) && !updateButton.Bounds.IntersectsWith(deleteButton.Bounds) && choice.Top >= JanusTheme.P(58) && Field<Panel>(form, "fields").Top >= choice.Bottom, "Preset toolbar fits below the title and above inputs at minimum width");
+                var deleteButton = Field<FlowButton>(form, "presetDelete"); var card = Field<FlowCard>(form, "taskCard");
+                Check(card.ClientRectangle.Contains(choice.Bounds) && !choice.Bounds.IntersectsWith(saveButton.Bounds) && !saveButton.Bounds.IntersectsWith(updateButton.Bounds) && !updateButton.Bounds.IntersectsWith(deleteButton.Bounds) && choice.Top >= FlowTheme.P(12) && choice.Bottom <= FlowTheme.P(58) && choice.Left >= FlowTheme.P(180) && Field<Panel>(form, "fields").Top >= choice.Bottom, "Preset toolbar fits beside the title and above inputs at minimum width");
                 Capture(form, Path.Combine(output, "workflow-presets-small.png"));
                 store.Delete("THEMIS", "stable-start", europe.id); updateButton.PerformClick();
                 Check(!choice.Items.Cast<string>().Contains(updated.name) && inputs["数据集"].Text == "更新数据" && !updateButton.Enabled, "Updating an externally deleted preset refreshes the list and preserves typed values");
@@ -155,7 +155,7 @@ namespace BrainResearchDock
             var renamed = MarketTemplate(); renamed.Name = "改名后的提示词";
             using (PromptComposer reopened = new PromptComposer("THEMIS", new List<PromptTemplate> { renamed }, null, new FillingPresetStore(store.Path)))
             {
-                Check(Field<JanusSelect>(reopened, "presetChoice").Items.Count == 1, "Presets survive reopening and template renaming by stable ID");
+                Check(Field<FlowSelect>(reopened, "presetChoice").Items.Count == 1, "Presets survive reopening and template renaming by stable ID");
                 var inputs = Field<Dictionary<string, TextBox>>(reopened, "values");
                 inputs["数据集"].Text = new string('长', 100); inputs["补充要求"].Text = "  第二行\n第三行  ";
                 var longName = reopened.SaveFillingPreset();
@@ -163,7 +163,7 @@ namespace BrainResearchDock
             }
             using (PromptComposer empty = new PromptComposer("THEMIS", new List<PromptTemplate>(), null, store))
             {
-                Check(!Field<JanusButton>(empty, "presetSave").Enabled && !Field<JanusButton>(empty, "presetUpdate").Enabled && !Field<JanusButton>(empty, "presetDelete").Enabled, "Empty template lists disable all preset actions");
+                Check(!Field<FlowButton>(empty, "presetSave").Enabled && !Field<FlowButton>(empty, "presetUpdate").Enabled && !Field<FlowButton>(empty, "presetDelete").Enabled, "Empty template lists disable all preset actions");
             }
         }
         [STAThread]

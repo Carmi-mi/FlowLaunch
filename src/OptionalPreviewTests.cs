@@ -7,7 +7,7 @@ using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
-namespace BrainResearchDock
+namespace FlowLaunch
 {
     internal static class OptionalPreviewTests
     {
@@ -84,7 +84,7 @@ namespace BrainResearchDock
             using (var form = new PromptComposer("EXAMPLE", new List<PromptTemplate> { first, new PromptTemplate { Name = "其他", SourceId = "second", Content = "其他正文" } }, ".", presets))
             {
                 form.Show(); Application.DoEvents();
-                var inputs = Field<Dictionary<string, TextBox>>(form, "values"); var choices = Field<Dictionary<string, JanusSelect>>(form, "selectors"); var preview = Field<TextBox>(form, "preview");
+                var inputs = Field<Dictionary<string, TextBox>>(form, "values"); var choices = Field<Dictionary<string, FlowSelect>>(form, "selectors"); var preview = Field<TextBox>(form, "preview");
                 inputs["任务"].Text = "整理公开资料";
                 Check(choices["中性化方式"].Items.Count == 3 && choices["中性化方式"].SelectedIndex == 0 && choices["中性化方式"].Text == "", "Optional dropdown exposes an explicit blank selection without a fake business value");
                 Check(!preview.Text.Contains("中性化") && (bool)Call(form, "HasText"), "Blank optional choice is omitted and does not block output");
@@ -119,7 +119,7 @@ namespace BrainResearchDock
             first.Variables = withDefault;
             using (var form = new PromptComposer("EXAMPLE", new List<PromptTemplate> { first }, ".", presets))
             {
-                Field<Dictionary<string, JanusSelect>>(form, "selectors")["中性化方式"].Text = "";
+                Field<Dictionary<string, FlowSelect>>(form, "selectors")["中性化方式"].Text = "";
                 form.ApplyFillingPreset(presets.List("EXAMPLE", "first").Single().id);
                 Check(Field<Dictionary<string, TextBox>>(form, "values")["中性化方式"].Text == "", "An explicitly blank preset overrides an optional default");
             }

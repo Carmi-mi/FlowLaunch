@@ -1,11 +1,11 @@
-# JANUS 本机管理接口
+# FlowLaunch 本机管理接口
 
 接口管理工作流、提示词和变量规则，不执行提示词，不依赖后台服务。
 
 将请求写成 UTF-8 JSON 文件，在解压目录运行：
 
 ```powershell
-& './janus.ps1' -RequestFile 'C:/Temp/request.json' -ResponseFile 'C:/Temp/response.json'
+& './flowlaunch.ps1' -RequestFile 'C:/Temp/request.json' -ResponseFile 'C:/Temp/response.json'
 ```
 
 程序与脚本必须位于同一目录。成功退出码为 0，业务或校验失败为 1，无法写入结果文件为 2。读取响应 JSON 并检查 `ok`；写入建议携带最近一次查询的 `revision`。冲突时重新查询、合并后再提交。
@@ -118,4 +118,4 @@
 
 上例为变量定义表内容。上级必须是独立下拉，各分组覆盖上级全部选项且非空；`options` 等于各组的去重合集。不声明依赖的下拉独立选择。模板继承分组变量但未包含其上级时，显示选项合集；上级变化后保留仍合法的值，否则使用当前组支持的默认值或清空。
 
-配置保存在 `%LOCALAPPDATA%\JANUS\Prompts\workflows.json`。读取旧数组配置不写盘，下次保存为包含 `version:2`、`shared_variables`、`workflows` 的对象。接口不管理个人填写预设。
+配置保存在 `%LOCALAPPDATA%\FlowLaunch\Prompts\workflows.json`。读取旧数组配置不写盘，下次保存为包含 `version:2`、`shared_variables`、`workflows` 的对象。接口不管理个人填写预设。

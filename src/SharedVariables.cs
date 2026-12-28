@@ -2,7 +2,7 @@
 using System.Collections.Generic;
 using System.Linq;
 
-namespace BrainResearchDock
+namespace FlowLaunch
 {
     internal static class SharedVariables
     {

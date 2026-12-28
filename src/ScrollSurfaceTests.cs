@@ -5,7 +5,7 @@ using System.Linq;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
-namespace BrainResearchDock
+namespace FlowLaunch
 {
     internal static class ScrollSurfaceTests
     {
@@ -57,7 +57,7 @@ namespace BrainResearchDock
                     if (coordinate < bar.Arrow || coordinate >= (vertical ? bounds.Height : bounds.Width) - bar.Arrow) arrows++;
                 }
                 Check(arrows == 0, "Arrow buttons blend completely into the control background: " + path + "; " + bounds + "; arrow=" + bar.Arrow + "; thumb=" + bar.Start + ":" + bar.End + "; changed=" + arrows + "; background=" + control.BackColor + "; pixel=" + image.GetPixel(bounds.Left, bounds.Top));
-                Check(thumb ? changed > 0 && changed <= JanusTheme.P(7) * (vertical ? bounds.Height : bounds.Width) : changed == 0,
+                Check(thumb ? changed > 0 && changed <= FlowTheme.P(7) * (vertical ? bounds.Height : bounds.Width) : changed == 0,
                     thumb ? "Overflow shows only a slim thumb, with no contrasting track" : "Content that fits shows no scrollbar decoration");
             }
         }
@@ -65,16 +65,16 @@ namespace BrainResearchDock
         {
             using (var host = new Form { Opacity = 0, AutoScaleMode = AutoScaleMode.None, ClientSize = new Size(820, 600) })
             using (var text = new TextBox { Multiline = true, WordWrap = false, ScrollBars = ScrollBars.Both, BorderStyle = BorderStyle.None,
-                Location = new Point(20, 20), Size = new Size(360, 150), Font = JanusTheme.Font(10), BackColor = JanusTheme.Paper,
+                Location = new Point(20, 20), Size = new Size(360, 150), Font = FlowTheme.Font(10), BackColor = FlowTheme.Paper,
                 Text = string.Join("\r\n", Enumerable.Range(0, 140).Select(n => n + " " + new string('x', 180))) })
             using (var empty = new TextBox { Multiline = true, ScrollBars = ScrollBars.Vertical, BorderStyle = BorderStyle.None,
-                Location = new Point(20, 190), Size = new Size(360, 80), BackColor = JanusTheme.Input, Text = "内容较短" })
-            using (var list = new JanusTemplateList { Location = new Point(410, 20), Size = new Size(260, 180) })
-            using (var panel = new Panel { AutoScroll = true, Location = new Point(410, 230), Size = new Size(260, 150), BackColor = JanusTheme.Panel })
+                Location = new Point(20, 190), Size = new Size(360, 80), BackColor = FlowTheme.Input, Text = "内容较短" })
+            using (var list = new FlowTemplateList { Location = new Point(410, 20), Size = new Size(260, 180) })
+            using (var panel = new Panel { AutoScroll = true, Location = new Point(410, 230), Size = new Size(260, 150), BackColor = FlowTheme.Panel })
             {
-                JanusScrollbars.Attach(text); JanusScrollbars.Attach(text); JanusScrollbars.Attach(empty); JanusScrollbars.Attach(panel);
+                FlowScrollbars.Attach(text); FlowScrollbars.Attach(text); FlowScrollbars.Attach(empty); FlowScrollbars.Attach(panel);
                 list.Items.AddRange(Enumerable.Range(0, 80).Select(n => (object)("模板 " + n)).ToArray());
-                panel.Controls.Add(new Panel { Size = new Size(500, 1000), BackColor = JanusTheme.Panel });
+                panel.Controls.Add(new Panel { Size = new Size(500, 1000), BackColor = FlowTheme.Panel });
                 host.Controls.AddRange(new Control[] { text, empty, list, panel }); host.Show(); Application.DoEvents();
                 Check(Read(text, true).Maximum > Read(text, true).Page && Read(text, false).Maximum > Read(text, false).Page, "Both native scroll directions still represent overflowing text");
                 Surface(text, true, true, Path.Combine(root, "paper-vertical.png"));
@@ -103,7 +103,7 @@ namespace BrainResearchDock
                 Check(panel.AutoScrollPosition.Y == -200 && Read(panel, true).Position == 200, "Variable panel keeps its native scrolling and child positioning");
                 text.BorderStyle = BorderStyle.FixedSingle; Application.DoEvents();
                 Surface(text, true, true, Path.Combine(root, "recreated-editor.png"));
-                text.BackColor = JanusTheme.Input; text.ForeColor = JanusTheme.Ink;
+                text.BackColor = FlowTheme.Input; text.ForeColor = FlowTheme.Ink;
                 Surface(text, true, true, Path.Combine(root, "dark-editor.png"));
                 using (var native = Image(text))
                 using (var bitmap = new Bitmap(text.Width, text.Height))
