@@ -31,6 +31,14 @@ JANUS 是一款 Windows 桌面提示词工具。通过悬浮球打开工作流�
 
 填写页与管理页使用统一的深蓝黑界面。预览保持深色，聚焦位置用黄铜色提示，主操作使用深青绿色；删除操作仅在悬停时显示红色提醒。
 
+## 自动投递与适配其他 Agent
+
+v1.3.0 新增「投递目标」与「客户端设置」，内置 Antigravity、Codex、ZCode。选择工作流项目目录后可自动唤起、等待就绪、新建任务、选择项目并粘贴；Codex 冷启动会等待本地工作区加载，冷启动始终只粘贴。
+
+其他应用可选择手动点选粘贴。[客户端兼容说明](CLIENTS.md) 列出测试版本；[用 AI 适配其他 Agent](AGENT-ADAPTER-GUIDE.md) 和 [可直接交给 AI 的任务提示词](AI-ADAPTER-PROMPT.md) 提供源码入口、构建命令与验收步骤。客户端设置页也提供指南入口。仓库 `src` 为可构建源码，`tools/inspect-agent.ps1` 为只读控件检查工具。
+
+投递使用快捷键、剪贴板、鼠标与 Windows UI Automation，不调用 Agent 私有接口、不提取登录凭据、不绕过验证码或限流。但标准桌面自动化接口不代表平台授权，也不保证零风控；请遵守相应产品的条款与配额。
+
 ## 快速开始
 
 1. 在 **[Releases](https://github.com/Carmi-mi/JANUS/releases/latest)** 中下载 `JANUS.zip`。

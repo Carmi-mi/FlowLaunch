@@ -12,3 +12,10 @@ request*.json
 response*.json
 .env
 .env.*
+
+# Build output, client preferences and local adapter trials.
+dist/
+test-output/
+adapter-test-profile/
+clientProfiles.json
+client-delivery-last.json

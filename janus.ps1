@@ -1,4 +1,4 @@
-﻿param([Parameter(Mandatory=$true)][string]$RequestFile, [string]$ResponseFile)
+param([Parameter(Mandatory=$true)][string]$RequestFile, [string]$ResponseFile)
 $ErrorActionPreference = 'Stop'
 $executable = Join-Path $PSScriptRoot 'JANUS.exe'
 if (-not (Test-Path -LiteralPath $executable)) { throw '请将 janus.ps1 与 JANUS.exe 放在同一目录。' }
