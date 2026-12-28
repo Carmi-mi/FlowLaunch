@@ -299,45 +299,56 @@ namespace BrainResearchDock
                 // Only an unrecognized or blocked startup needs manual handoff.
                 // A positively identified workspace uses the normal project route.
                 await session.ConfirmProject(projectPath,true,projectName);
+                maySend=false;
             } else {
                 if(!string.IsNullOrEmpty(profile.ensureModeKey)) { await session.Key(profile.ensureModeKey); await session.Wait(profile.afterShortcut); }
                 if(profile.id=="codex_desktop" && !await session.WaitForCodexReady(false)) {
                     await session.ConfirmProject(projectPath,true,projectName);
-                } else await NavigateProject(session,profile,projectPath,projectName);
+                    maySend=false;
+                } else {
+                    bool automaticallySelected=await NavigateProject(session,profile,projectPath,projectName);
+                    maySend=maySend && automaticallySelected;
+                }
             }
             await session.Wait(profile.afterProjectSelect);
             if(!string.IsNullOrEmpty(profile.focusInputKey)) { await session.Key(profile.focusInputKey);await session.Wait(profile.afterShortcut); }
             await session.PasteBody(body,pasteKey,maySend?sendKey:null,delay);
         }
-        private static async Task NavigateProject(IClientDeliverySession session,ClientProfile profile,string projectPath,string projectName)
+        // Only a complete automatic project route may retain a send request.
+        // Every manual handoff is paste-only, even after the user accepts it.
+        private static async Task<bool> NavigateProject(IClientDeliverySession session,ClientProfile profile,string projectPath,string projectName)
         {
             if(UsesZCodeComposer(profile)) {
                 await session.NewChat();
                 bool opened=await session.OpenComposerProjectPicker();
                 bool filtered=opened && await session.FilterProjects(projectName);
                 bool selected=filtered && await session.SelectProject(projectPath,projectName);
-                if(!selected)await session.ConfirmProject(projectPath,false,projectName);
-            } else {
-                // Codex's picker belongs to the composer. Create its new draft
-                // first so a current conversation/draft is never the destination.
-                if(profile.id=="codex_desktop") {
-                    await session.NewChat();
-                    if(!await session.WaitForCodexReady(true)) {await session.ConfirmProject(projectPath,false,projectName);return;}
-                }
-                if(!string.IsNullOrEmpty(profile.openProjectKey)) {
-                    await session.Key(profile.openProjectKey);await session.Wait(profile.afterShortcut);
-                    bool filtered=await session.FilterProjects(projectName);
-                    bool selected=filtered && await session.SelectProject(projectPath,projectName);
-                    if(!selected) await session.ConfirmProject(projectPath,!profile.projectSelectCreatesNewChat && profile.id!="codex_desktop",projectName);
-                    else if(!profile.projectSelectCreatesNewChat && profile.id!="codex_desktop") await session.NewChat();
-                } else {
-                    await session.Key(profile.openFolderKey);await session.Wait(profile.afterShortcut);
-                    // Native folder pickers vary by locale and shell version.
-                    // Complete only a positively identified folder picker.
-                    bool selected=await session.SelectProject(projectPath,projectName);
-                    if(!selected)await session.ConfirmProject(projectPath,true,projectName);else await session.NewChat();
-                }
+                if(!selected)return await ConfirmForPaste(session,projectPath,false,projectName);
+                return true;
             }
+            // Codex's picker belongs to a fresh, ready composer.
+            if(profile.id=="codex_desktop") {
+                await session.NewChat();
+                if(!await session.WaitForCodexReady(true))return await ConfirmForPaste(session,projectPath,false,projectName);
+            }
+            if(!string.IsNullOrEmpty(profile.openProjectKey)) {
+                await session.Key(profile.openProjectKey);await session.Wait(profile.afterShortcut);
+                bool filtered=await session.FilterProjects(projectName);
+                bool selected=filtered && await session.SelectProject(projectPath,projectName);
+                if(!selected)return await ConfirmForPaste(session,projectPath,!profile.projectSelectCreatesNewChat && profile.id!="codex_desktop",projectName);
+                if(!profile.projectSelectCreatesNewChat && profile.id!="codex_desktop")await session.NewChat();
+            } else {
+                await session.Key(profile.openFolderKey);await session.Wait(profile.afterShortcut);
+                bool selected=await session.SelectProject(projectPath,projectName);
+                if(!selected)return await ConfirmForPaste(session,projectPath,true,projectName);
+                await session.NewChat();
+            }
+            return true;
+        }
+        private static async Task<bool> ConfirmForPaste(IClientDeliverySession session,string projectPath,bool newChat,string projectName)
+        {
+            await session.ConfirmProject(projectPath,newChat,projectName);
+            return false;
         }
         internal static async Task Deliver(Form owner, ClientProfile profile, string projectPath, string body, string pasteKey, bool send, string sendKey, int delay, string projectName=null,Action<string> progress=null)
         {
@@ -756,9 +767,9 @@ namespace BrainResearchDock
         {
             Text="JANUS · 确认项目";AccessibleName=Text;JanusTheme.DarkWindow(this);BackColor=JanusTheme.Background;ForeColor=JanusTheme.Ink;Font=JanusTheme.Font(10);
             Size=new Size(JanusTheme.P(620),JanusTheme.P(300));StartPosition=FormStartPosition.CenterScreen;TopMost=true;FormBorderStyle=FormBorderStyle.FixedDialog;MaximizeBox=MinimizeBox=false;
-            var label=new Label { Dock=DockStyle.Fill,Padding=new Padding(24),Text=client+"\r\n\r\n"+(cold?"尚未确认客户端已就绪，可能仍在加载或有登录、更新提示。请先处理并打开以下项目；本次仅粘贴。":"未找到唯一同名项目，请在客户端选择以下项目后继续。")+"\r\n\r\n项目："+ClientDelivery.ProjectName(path,projectName)+"\r\n目录："+path,AutoEllipsis=true };
+            var label=new Label { Dock=DockStyle.Fill,Padding=new Padding(24),Text=client+"\r\n\r\n"+(cold?"尚未确认客户端已就绪，可能仍在加载或有登录、更新提示。请先处理并打开以下项目；本次仅粘贴。":"未能自动确认目标项目，请在客户端选择以下项目后继续；本次仅粘贴，不自动发送。")+"\r\n\r\n项目："+ClientDelivery.ProjectName(path,projectName)+"\r\n目录："+path,AutoEllipsis=true };
             var footer=new FlowLayoutPanel { Dock=DockStyle.Bottom,Height=JanusTheme.P(66),FlowDirection=FlowDirection.RightToLeft,Padding=new Padding(12) };
-            var next=new JanusButton("项目已选好，继续") { DialogResult=DialogResult.OK,Primary=true,Size=new Size(JanusTheme.P(190),JanusTheme.P(38)) };
+            var next=new JanusButton("项目已选好，仅粘贴") { DialogResult=DialogResult.OK,Primary=true,Size=new Size(JanusTheme.P(190),JanusTheme.P(38)) };
             var cancel=new JanusButton("取消") { DialogResult=DialogResult.Cancel,Size=new Size(JanusTheme.P(90),JanusTheme.P(38)) };
             footer.Controls.Add(next);footer.Controls.Add(cancel);Controls.Add(label);Controls.Add(footer);CancelButton=cancel;
         }

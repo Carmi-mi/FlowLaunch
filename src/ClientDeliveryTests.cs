@@ -38,7 +38,7 @@ namespace BrainResearchDock
             var profiles=ClientProfileStore.Defaults();ClientProfileStore.Validate(profiles);Check(profiles.Count==3,"three validated defaults");
             foreach(var p in profiles)foreach(bool cold in new[]{false,true})foreach(bool send in new[]{false,true})foreach(bool selected in new[]{false,true}) {
                 var s=new Session {Cold=cold,Select=selected};await ClientDelivery.Run(s,p,folder,"正文\r\n{{literal}} 🧭","Ctrl+V",send,"Enter",300);
-                Check(s.Sent==(send&&!cold?"Enter":null),p.id+" cold/send gate");
+                Check(s.Sent==(send&&!cold&&selected?"Enter":null),p.id+" cold/send gate");
                 Check(s.Body=="正文\r\n{{literal}} 🧭",p.id+" exact body");
                 Check(s.Events.Last()=="body",p.id+" body last");
                 if(cold) {
@@ -67,6 +67,26 @@ namespace BrainResearchDock
                 Check(!s.Events.Any(e=>e.StartsWith("filter:")) && !s.Events.Contains("select") && !s.Events.Contains("key:Ctrl+Alt+Shift+O"),"Codex not-ready state never opens project picker or writes project query");
                 Check(s.Events.Count(e=>e=="new-chat")== (modeReady?1:0),"Codex starts at most one draft after confirmed mode readiness");
             }
+            Console.WriteLine("Client checks: manual handoff always suppresses send");
+            foreach(var p in profiles)foreach(bool cold in new[]{false,true})foreach(bool cancel in new[]{false,true})foreach(bool searchFails in new[]{false,true}) {
+                var s=new Session {Cold=cold,Select=false,Search=!searchFails,CancelConfirmation=cancel};bool cancelled=false;
+                try {await ClientDelivery.Run(s,p,folder,"手动确认测试正文","Ctrl+V",true,"Enter",100,"Fixture");}catch(InvalidOperationException){cancelled=true;}
+                Check(cancelled==cancel && s.Events.Any(e=>e.StartsWith("confirm:")),p.id+" failed search/selection requires manual handoff");
+                Check(s.Sent==null,p.id+" manual handoff cannot retain the send request");
+                Check(cancel?s.Body==null:s.Body=="手动确认测试正文" && s.Events.Count(e=>e=="body")==1,p.id+" confirmation pastes once; cancellation never pastes");
+            }
+            foreach(bool cold in new[]{false,true})foreach(bool modeReady in new[]{false,true}) {
+                var s=new Session {Cold=cold,ModeReady=modeReady,ComposerReady=false};
+                await ClientDelivery.Run(s,profiles.Single(p=>p.id=="codex_desktop"),folder,"Codex readiness handoff","Ctrl+V",true,"Ctrl+Enter",100);
+                Check(s.Sent==null && s.Body=="Codex readiness handoff" && s.Events.Any(e=>e.StartsWith("confirm:")),"Codex accepted mode/draft readiness handoff is paste-only");
+            }
+            var zcodeMenu=new Session {Picker=false};
+            await ClientDelivery.Run(zcodeMenu,profiles.Single(p=>p.id=="zcode_desktop"),folder,"menu handoff","Ctrl+V",true,"Shift+Enter",100);
+            Check(zcodeMenu.Sent==null && zcodeMenu.Body=="menu handoff","Unavailable project menu cannot retain send after confirmation");
+            var customProfile=ClientProfileStore.Defaults().Single(p=>p.id=="zcode_desktop");customProfile.openFolderKey="Ctrl+Shift+O";
+            var folderHandoff=new Session {Select=false};
+            await ClientDelivery.Run(folderHandoff,customProfile,folder,"folder handoff","Ctrl+V",true,"Alt+Enter",100);
+            Check(folderHandoff.Sent==null && folderHandoff.Body=="folder handoff","Custom folder route is paste-only after manual confirmation");
             int polls=0;var pending=new TaskCompletionSource<int>();var clock=System.Diagnostics.Stopwatch.StartNew();
             Check(NativeClientSession.WorkspaceTimeout("codex_desktop",true)==60000,"Codex cold workspace receives time for delayed local initialization");
             Check(NativeClientSession.WorkspaceTimeout("codex_desktop",false)==20000,"Existing Codex workspace retains its bounded wait");
@@ -194,6 +214,9 @@ namespace BrainResearchDock
                 settings.Opacity=0;settings.Show();Application.DoEvents();settings.PerformLayout();
                 using(var bitmap=new Bitmap(settings.Width,settings.Height)){settings.DrawToBitmap(bitmap,new Rectangle(Point.Empty,bitmap.Size));bitmap.Save(Path.Combine(folder,"client-settings.png"));}
                 Check(!settings.TopMost,"client settings use normal window layer");
+            }
+            foreach(bool blockedStartup in new[]{false,true})using(var notice=new ProjectHandoff("Fixture",uiRoot,blockedStartup,"Fixture")) {
+                Check(notice.Controls.OfType<Label>().Single().Text.Contains("仅粘贴"),"Every project handoff states paste-only behavior");
             }
             using(var handoff=new ProjectHandoff("ZCode",uiRoot,true,"自定义项目名")) {
                 handoff.Opacity=0;handoff.Show();Application.DoEvents();handoff.PerformLayout();
