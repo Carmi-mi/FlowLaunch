@@ -52,29 +52,14 @@ namespace FlowLaunch
         }
         private static void EditorRoundTrip(PromptComposer form, bool accept, string text)
         {
-            bool opened = false; Exception failure = null;
-            using (var timer = new Timer { Interval = 70 })
-            {
-                timer.Tick += delegate
-                {
-                    var expanded = Application.OpenForms.OfType<PreviewEditor>().FirstOrDefault();
-                    if (expanded == null) return;
-                    timer.Stop(); opened = true;
-                    try
-                    {
-                        var compact = Field<TextBox>(form, "preview"); var editor = Field<TextBox>(expanded, "editor");
-                        Check(!expanded.TopMost && expanded.Width > compact.Width && expanded.Height > compact.Height * 2, "Expanded preview is a large ordinary window");
-                        Check(editor.Multiline && editor.AcceptsReturn && editor.AcceptsTab && !editor.ReadOnly, "Expanded text supports multiline editing");
-                        editor.Text = text;
-                    }
-                    catch (Exception e) { failure = e; }
-                    expanded.DialogResult = accept && failure == null ? DialogResult.OK : DialogResult.Cancel; expanded.Close();
-                };
-                timer.Start();
-                typeof(Control).GetMethod("OnMouseClick", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(Field<TextBox>(form, "preview"), new object[] { new MouseEventArgs(MouseButtons.Left, 1, 20, 20, 0) });
-            }
-            if (failure != null) throw failure;
-            Check(opened, "Clicking the compact preview opens its editor");
+            var original=form.Handle;
+            typeof(Control).GetMethod("OnMouseClick",BindingFlags.Instance|BindingFlags.NonPublic).Invoke(Field<TextBox>(form,"preview"),new object[]{new MouseEventArgs(MouseButtons.Left,1,20,20,0)});
+            var expanded=form.ActiveInlinePage as PreviewEditor;
+            Check(expanded!=null && !expanded.TopLevel && expanded.TopLevelControl==form && form.Handle==original,"Preview expands inside the original window");
+            var editor=Field<TextBox>(expanded,"editor");
+            Check(editor.Multiline && editor.AcceptsReturn && editor.AcceptsTab && !editor.ReadOnly,"Expanded text supports multiline editing");
+            editor.Text=text;form.CloseInlinePage(accept?DialogResult.OK:DialogResult.Cancel);
+            Check(form.ActiveInlinePage==null && form.Handle==original,"Finishing returns to the same filling window");
         }
         private static void UiChecks(string root)
         {

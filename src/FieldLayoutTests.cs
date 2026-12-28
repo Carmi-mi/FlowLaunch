@@ -37,7 +37,7 @@ namespace FlowLaunch
                         graphics.MeasureString(labels[i].Text, labels[i].Font, new SizeF(labels[i].Width, labels[i].Height), format, out characters, out lines);
                         Check(characters >= labels[i].Text.Length && !labels[i].AutoEllipsis, "Complete long variable name fits its wrapping label");
                     }
-                    Check(frames[i].Top - labels[i].Bottom == FlowTheme.P(4), "Stacked label has a compact gap above its input");
+                    Check(frames[i].Top - labels[i].Bottom == FlowTheme.P(6), "Stacked label has a compact gap above its input");
                 }
                 else Check(frames[i].Left - labels[i].Right == FlowTheme.P(12) && labels[i].Top == frames[i].Top && labels[i].Height == frames[i].Height, "Inline label and input share their centerline with a compact gap");
                 for (int j = i + 1; j < frames.Count; j++) Check(!frames[i].Bounds.IntersectsWith(frames[j].Bounds), "Inputs never overlap");
@@ -65,10 +65,10 @@ namespace FlowLaunch
                     var labels = Field<List<Label>>(form, "fieldLabels");
                     if (Field<Panel>(form, "fieldBody").Width >= FlowTheme.P(700)) Check(frames[0].Top == frames[1].Top && frames[2].Top == frames[3].Top && frames[4].Top == frames[5].Top, "Related short choices occupy balanced pairs when enough width is available");
                     else Check(frames[1].Top < frames[2].Top && frames[3].Top < frames[4].Top, "Narrow windows fall back to readable single-column choices");
-                    Check(frames[0].Left>0 && frames[0].Width>=FlowTheme.P(168), "Short free-text variables retain a readable input alongside choices");
-                    Check(labels[0].Width < FlowTheme.P(100), "Short variables do not reserve the old wide label column");
+                    Check(frames[0].Left==labels[0].Left && frames[0].Width>=FlowTheme.P(168), "Short free-text variables share the same label-above-input layout");
+                    Check(labels.All(label=>label.TextAlign==ContentAlignment.TopLeft),"Every variable uses the same label alignment above its input");
                     Check(inputs["数据集"].Text == "example_dataset", "Resizing preserves entered data");
-                    if (size.Height >= FlowTheme.P(820)) Check(frames.All(frame => frame.Bottom <= Field<Panel>(form, "fields").ClientSize.Height), "All six compact inputs fit with the expanded progress/preset header at normal heights");
+                    if (size.Height >= FlowTheme.P(820)) Check(frames.All(frame => frame.Bottom <= Field<Panel>(form, "fields").ClientSize.Height), "All six compact inputs fit with the unified parameter grid at normal heights");
                     Check(Field<FlowCard>(form, "previewCard").Height >= FlowTheme.P(164), "Compact form still leaves a usable expandable preview");
                     Capture(form, Path.Combine(root, "compact-" + size.Width + ".png"));
                 }

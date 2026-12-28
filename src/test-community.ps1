@@ -45,7 +45,7 @@ Write-Output 'PASS: explicit ZIP allowlist, all file hashes, no personal paths o
 Add-Type -AssemblyName System.Drawing
 foreach ($name in @('01-workflow-wheel.png','02-prompt-editor.png','03-template-manager.png')) {
     $image = [Drawing.Image]::FromFile((Join-Path $packageRoot $name))
-    try { $minimum=if($name -eq '01-workflow-wheel.png'){208}else{280}; if ($image.Width -lt $minimum -or $image.Height -lt $minimum) { throw 'Invalid screenshot dimensions.' } } finally { $image.Dispose() }
+    try { $minimum=if($name -eq '01-workflow-wheel.png'){140}else{280}; if ($image.Width -lt $minimum -or $image.Height -lt $minimum) { throw 'Invalid screenshot dimensions.' } } finally { $image.Dispose() }
 }
 Write-Output 'PASS: all three packaged interface screenshots load correctly.'
 
@@ -72,10 +72,10 @@ $testDataBefore = $env:FLOWLAUNCH_PROMPTS_DATA_DIR
 $env:FLOWLAUNCH_PROMPTS_DATA_DIR = Join-Path $output 'test-profile'
 $compiler = Join-Path $env:WINDIR 'Microsoft.NET/Framework64/v4.0.30319/csc.exe'
 $wpf = Join-Path $env:WINDIR 'Microsoft.NET/Framework64/v4.0.30319/WPF'
-$sources = @('CommunityProgram.cs','Program.cs','FlowProfile.cs','SphereGesture.cs','PromptWorkflows.cs','WorkflowStore.cs','WorkflowManager.cs','WorkflowApi.cs','TemplateVariables.cs','SharedVariables.cs','FillingPresets.cs','FlowTheme.cs','WorkflowWheel.cs','PromptComposer.cs','NativeAgentDelivery.cs','ClientDelivery.cs') | ForEach-Object { Join-Path $PSScriptRoot $_ }
+$sources = @('CommunityProgram.cs','Program.cs','FlowProfile.cs','SphereGesture.cs','PromptWorkflows.cs','WorkflowStore.cs','WorkflowManager.cs','WorkflowApi.cs','TemplateVariables.cs','SharedVariables.cs','FillingPresets.cs','FlowTheme.cs','WorkflowWheel.cs','PromptComposer.cs','InlinePages.cs','NativeAgentDelivery.cs','ClientDelivery.cs') | ForEach-Object { Join-Path $PSScriptRoot $_ }
 $arguments = @('/nologo','/codepage:65001','/target:exe','/platform:x64','/define:FLOWLAUNCH_COMMUNITY','/r:System.dll','/r:System.Core.dll','/r:System.Drawing.dll','/r:System.Windows.Forms.dll','/r:System.Net.Http.dll','/r:System.Web.Extensions.dll',"/r:$wpf/UIAutomationClient.dll","/r:$wpf/UIAutomationTypes.dll","/r:$wpf/WindowsBase.dll",('/resource:'+(Join-Path $PSScriptRoot 'assets/flow-mark.png')+',FlowMark.png'))
 try {
-    foreach ($test in @('CommunityTests','FlowLaunchTests','ClientDeliveryTests','WorkflowStoreTests','FillingPresetTests','SharedVariableTests','OptionalPreviewTests','VariableEditorTests','InlineManagementTests','UiConsistencyTests','ScrollSurfaceTests','FieldLayoutTests','TerminalThemeTests')) {
+    foreach ($test in @('CommunityTests','FlowLaunchTests','ClientDeliveryTests','WorkflowStoreTests','FillingPresetTests','SharedVariableTests','OptionalPreviewTests','SingleWindowTests','VariableEditorTests','InlineManagementTests','UiConsistencyTests','ScrollSurfaceTests','FieldLayoutTests','TerminalThemeTests')) {
         $testExe = Join-Path $output ($test+'.exe')
         & $compiler @arguments ("/main:FlowLaunch."+$test) ("/out:"+$testExe) @sources (Join-Path $PSScriptRoot ($test+'.cs'))
         if ($LASTEXITCODE -ne 0) { throw "Community test build failed: $test" }

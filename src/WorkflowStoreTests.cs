@@ -80,7 +80,7 @@ namespace FlowLaunch
                 Check(options.Lines.SequenceEqual(new[] { "TOP2500", "TOP1200" }), "Group switching retains edited regional options");
                 Check(definition.variables["股票池"].options_by_value["EUR"].Length == 1, "Unsaved group edits never mutate the original template");
                 variable.Text = "Delay"; variable.Text = "股票池";
-                layout.Controls.OfType<FlowButton>().Single().PerformClick();
+                layout.Controls.OfType<FlowLayoutPanel>().SelectMany(panel=>panel.Controls.OfType<FlowButton>()).Single(button=>button.Text=="保存变量设置").PerformClick();
                 Check(editor.DialogResult == DialogResult.OK && definition.variables["股票池"].options_by_value["EUR"].Contains("TOP1200") && definition.variables["股票池"].options.Contains("TOP1200"), "Saving group edits preserves the map and updates the union");
                 Check(definition.variables["中性化方式"].depends_on == null && definition.variables["中性化方式"].options.Length == 3, "Editing universe groups preserves independent neutralization");
             }

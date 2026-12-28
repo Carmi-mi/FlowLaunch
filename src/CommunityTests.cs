@@ -204,12 +204,12 @@ namespace FlowLaunch
                     Console.WriteLine("Community live: short click opens wheel");
                     Click(sphere, FlowTheme.P(24), FlowTheme.P(24), 35); var wheel = Wait(process.Id, "FlowLaunch · 启流 · 工作流");
                     Check(Find(process.Id, "FlowLaunch · 研投双生工作台") == IntPtr.Zero, "Community sphere opens prompts without a workspace window");
-                    Click(wheel, FlowTheme.P(104), FlowTheme.P(104), 35); sphere = Wait(process.Id, "FlowLaunch · 启流悬浮球");
+                    Click(wheel, FlowTheme.P(70), FlowTheme.P(70), 35); sphere = Wait(process.Id, "FlowLaunch · 启流悬浮球");
                     Check(Find(process.Id, "FlowLaunch · 启流 · 工作流") == IntPtr.Zero, "Community wheel center simply restores the sphere");
                     Console.WriteLine("Community live: long press opens wheel");
                     Click(sphere, FlowTheme.P(24), FlowTheme.P(24), 650); wheel = Wait(process.Id, "FlowLaunch · 启流 · 工作流");
                     Check(wheel != IntPtr.Zero, "Long press opens the same prompt tool");
-                    Click(wheel, FlowTheme.P(104), FlowTheme.P(38), 35); var composer = Wait(process.Id, "FlowLaunch · 启流 · WRITING");
+                    Click(wheel, FlowTheme.P(70), FlowTheme.P(26), 35); var composer = Wait(process.Id, "FlowLaunch · 启流 · WRITING");
                     Check(composer != IntPtr.Zero && Find(process.Id, "FlowLaunch · 启流悬浮球") != IntPtr.Zero, "Selecting a workflow opens its composer and restores sphere");
                     ShowWindow(composer, 6); Thread.Sleep(120); Click(sphere, FlowTheme.P(24), FlowTheme.P(24), 35);
                     for (int i = 0; i < 30 && IsIconic(composer); i++) Thread.Sleep(50);

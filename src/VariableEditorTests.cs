@@ -49,6 +49,14 @@ namespace FlowLaunch
         }
         private static void ExpandedInput(FlowInput input, bool accept, string text)
         {
+            var root=InlinePages.Root(input);
+            if(root!=null){
+                input.Controls.OfType<FlowButton>().Single().PerformClick();var page=root.ActiveInlinePage as PreviewEditor;
+                Check(page!=null && !page.TopLevel && page.TopLevelControl==root,"Input expansion uses the existing root window");
+                Descendants(page).OfType<TextBox>().Single(item=>item.AccessibleName=="完整提示词编辑区").Text=text;
+                root.CloseInlinePage(accept?DialogResult.OK:DialogResult.Cancel);
+                Check(root.ActiveInlinePage==null,"Input expansion returns to its original page");return;
+            }
             bool seen = false; Exception error = null;
             using (var timer = new Timer { Interval = 70 })
             {
@@ -100,7 +108,7 @@ namespace FlowLaunch
                 Screenshot(editor, Path.Combine(root, "variable-default-after.png"));
                 Choice(editor, "变量").Text = "股票池"; Choice(editor, "变量").Text = "说明";
                 Check(initial.Text == text, "Switching variables preserves the edited multiline default");
-                Layout(editor).Controls.OfType<FlowButton>().Single().PerformClick();
+                Layout(editor).Controls.OfType<FlowLayoutPanel>().SelectMany(panel=>panel.Controls.OfType<FlowButton>()).Single(button=>button.Text=="保存变量设置").PerformClick();
                 Check(editor.DialogResult == DialogResult.OK && template.variables["说明"].@default == text, "Saving retains multiline defaults");
             }
             var pool = template.variables["股票池"];

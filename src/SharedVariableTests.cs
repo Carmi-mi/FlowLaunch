@@ -36,7 +36,7 @@ namespace FlowLaunch
                 kind.SelectedIndex = 2;
                 layout.Controls.OfType<FlowInput>().Single(item => item.Editor.Multiline).Editor.Lines = new[] { "发现", "验证" };
                 layout.Controls.OfType<FlowInput>().Single(item => !item.Editor.Multiline).Editor.Text = "验证";
-                layout.Controls.OfType<FlowButton>().Single().PerformClick();
+                layout.Controls.OfType<FlowLayoutPanel>().SelectMany(panel=>panel.Controls.OfType<FlowButton>()).Single(button=>button.Text=="保存变量设置").PerformClick();
                 Check(editor.DialogResult == DialogResult.OK && shared["自定义阶段"].options.SequenceEqual(new[] { "发现", "验证" }) && !template.variables.ContainsKey("自定义阶段"), "Editor publishes a generic shared dropdown without a local copy");
             }
             Check(SharedVariables.Resolve("{{自定义阶段}}", null, shared)["自定义阶段"].@default == "验证", "Another template inherits a user-created shared variable");
@@ -56,7 +56,7 @@ namespace FlowLaunch
                 var layout = editor.Controls.OfType<TableLayoutPanel>().Single();
                 layout.Controls.OfType<FlowInput>().Single(item => item.Editor.Multiline).Editor.Lines = new[] { "准备", "复核" };
                 layout.Controls.OfType<FlowInput>().Single(item => !item.Editor.Multiline).Editor.Text = "复核";
-                layout.Controls.OfType<FlowButton>().Single().PerformClick();
+                layout.Controls.OfType<FlowLayoutPanel>().SelectMany(panel=>panel.Controls.OfType<FlowButton>()).Single(button=>button.Text=="保存变量设置").PerformClick();
             }
             Check(SharedVariables.Resolve("{{自定义阶段}}", null, shared)["自定义阶段"].options.SequenceEqual(new[] { "准备", "复核" }), "Editing a shared rule changes the values inherited by other templates");
             using (var editor = new VariableEditor(template, shared))
@@ -66,7 +66,7 @@ namespace FlowLaunch
                 layout.Controls.OfType<FlowSelect>().Single(item => item.AccessibleName == "变量类型").SelectedIndex = 1;
                 layout.Controls.OfType<FlowInput>().Single(item => item.Editor.Multiline).Editor.Text = "私有";
                 layout.Controls.OfType<FlowInput>().Single(item => !item.Editor.Multiline).Editor.Text = "私有";
-                layout.Controls.OfType<FlowButton>().Single().PerformClick();
+                layout.Controls.OfType<FlowLayoutPanel>().SelectMany(panel=>panel.Controls.OfType<FlowButton>()).Single(button=>button.Text=="保存变量设置").PerformClick();
             }
             Check(SharedVariables.Resolve(template.content, template.variables, shared)["自定义阶段"].options.Single() == "私有" && shared["自定义阶段"].options.Length == 2, "Template-only dropdown overrides shared values without changing them");
             using (var editor = new VariableEditor(template, shared))
@@ -74,7 +74,7 @@ namespace FlowLaunch
                 editor.Show(); Application.DoEvents();
                 var layout = editor.Controls.OfType<TableLayoutPanel>().Single();
                 layout.Controls.OfType<FlowSelect>().Single(item => item.AccessibleName == "变量类型").SelectedIndex = 2;
-                layout.Controls.OfType<FlowButton>().Single().PerformClick();
+                layout.Controls.OfType<FlowLayoutPanel>().SelectMany(panel=>panel.Controls.OfType<FlowButton>()).Single(button=>button.Text=="保存变量设置").PerformClick();
             }
             Check(!template.variables.ContainsKey("自定义阶段") && SharedVariables.Resolve(template.content, template.variables, shared)["自定义阶段"].@default == "复核", "Choosing shared again removes the local override");
         }

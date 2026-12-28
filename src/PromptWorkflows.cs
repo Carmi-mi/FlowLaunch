@@ -69,12 +69,6 @@ namespace FlowLaunch
         private static void AttachComposer(PromptComposer composer, Form sphere, Action openPortal)
         {
             active = composer;
-            composer.BackRequested += delegate
-            {
-                composer.Close(); if (!composer.IsDisposed) return;
-                if (active == composer) active = null;
-                if (sphere != null && !sphere.IsDisposed) Show(sphere, openPortal);
-            };
             composer.FormClosed += delegate { if (active == composer) active = null; };
         }
         internal static void Show(Form sphere, Action openPortal = null)

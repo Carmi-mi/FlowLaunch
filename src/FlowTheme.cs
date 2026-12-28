@@ -230,6 +230,7 @@ namespace FlowLaunch
 
     internal sealed class FlowButton : Button
     {
+        protected override bool ShowFocusCues { get { return false; } }
         // Primary: accented action. Secondary: tonal surface. Quiet: text action.
         // Every role keeps its label visible; only hover/press/focus changes the surface.
         internal bool Primary, Quiet, Caption, Danger, Outline, AccentOutline, Strong, DragHint;
@@ -285,13 +286,13 @@ namespace FlowLaunch
                 if (!Enabled) fill = FlowTheme.Blend(fill, surface, .45);
                 if (Primary || !Quiet || Strong || Enabled && (hover || pressed))
                     using (var brush = new SolidBrush(fill)) g.FillPath(brush, path);
-                if (Outline || AccentOutline || Strong || Primary || !Quiet || Enabled && Focused)
+                if (Outline || AccentOutline || Strong || Primary || !Quiet || Enabled && Focused && !Caption)
                 {
-                    Color border = Enabled && Focused ? FlowTheme.Gold : AccentOutline ? FlowTheme.Blend(FlowTheme.Gold, surface, .35) : Strong ? FlowTheme.Teal : FlowTheme.Border;
+                    Color border = Enabled && Focused && !Caption ? FlowTheme.Gold : AccentOutline ? FlowTheme.Blend(FlowTheme.Gold, surface, .35) : Strong ? FlowTheme.Teal : FlowTheme.Border;
                     if (hover && (!Focused || Danger)) border = Danger ? FlowTheme.Danger : AccentOutline ? FlowTheme.Gold : FlowTheme.HoverBorder;
                     if (!Enabled) border = FlowTheme.Blend(border, surface, .45);
-                    using (var pen = new Pen(border, Enabled && Focused ? 2 : 1))
-                    { if (DragHint) pen.DashStyle = DashStyle.Dash; g.DrawPath(pen, path); }
+                    using (var pen = new Pen(border, Enabled && Focused && !Caption ? 2 : 1))
+                    { g.DrawPath(pen, path); }
                 }
             }
             if (Caption)
@@ -343,7 +344,8 @@ namespace FlowLaunch
         internal string Title = "", Detail = "";
         internal bool Parchment;
         internal bool HeaderDivider = true;
-        internal bool ProgressHeader, PreviewHeader, CountBadge, FooterTools;
+        internal bool ProgressHeader, PreviewHeader, FooterTools;
+        internal bool CountBadge = false;
         private readonly Timer progressTimer = new Timer { Interval = 15 };
         private double progress, targetProgress, startProgress;
         private int progressStart;
@@ -491,17 +493,14 @@ namespace FlowLaunch
         private void ExpandEditor()
         {
             if (expanding || !Editor.Enabled || Editor.ReadOnly || !Editor.Multiline) return;
-            expanding = true;
-            try
-            {
-                string name = string.IsNullOrWhiteSpace(Editor.AccessibleName) ? "输入内容" : Editor.AccessibleName;
-                using (var dialog = new PreviewEditor(Editor.Text, Editor.SelectionStart, "FlowLaunch · 启流 · 编辑" + name, "修改后点击完成回填输入框。Ctrl+Enter 完成 · Esc 取消"))
-                {
-                    dialog.ConfigureInput(Editor.WordWrap, Editor.MaxLength);
-                    if (dialog.ShowDialog(TopLevelControl ?? FindForm()) == DialogResult.OK) Editor.Text = dialog.EditedText;
-                }
-            }
-            finally { expanding = false; }
+            expanding=true;
+            string name=string.IsNullOrWhiteSpace(Editor.AccessibleName)?"输入内容":Editor.AccessibleName;
+            var dialog=new PreviewEditor(Editor.Text,Editor.SelectionStart,"FlowLaunch · 启流 · 编辑"+name,"修改后点击完成回填输入框。Ctrl+Enter 完成 · Esc 取消");
+            dialog.ConfigureInput(Editor.WordWrap,Editor.MaxLength);
+            try { InlinePages.Show(this,dialog,result=>{
+                expanding=false;
+                if(result==DialogResult.OK && !Editor.IsDisposed)Editor.Text=dialog.EditedText;
+            }); } catch {expanding=false;dialog.Dispose();throw;}
         }
         protected override void OnLayout(LayoutEventArgs e)
         {
@@ -548,6 +547,7 @@ namespace FlowLaunch
     // Its popup owns only this selector's options; dependencies are explicit template metadata.
     internal sealed class FlowSelect : Control
     {
+        internal bool WhiteWhenDisabled;
         private readonly ListBox choices;
         private readonly ToolStripControlHost host;
         private readonly SelectPopup popup;
@@ -704,7 +704,7 @@ namespace FlowLaunch
             Cursor = Enabled ? Cursors.Hand : Cursors.No;
             RectangleF rect = new RectangleF(1, 1, Math.Max(1, Width - 3f), Math.Max(1, Height - 3f));
             using (GraphicsPath path = FlowTheme.Round(rect, FlowTheme.P(7)))
-            using (SolidBrush fill = new SolidBrush(Enabled ? FlowTheme.Input : FlowTheme.DisabledInput))
+            using (SolidBrush fill = new SolidBrush(Enabled || WhiteWhenDisabled ? FlowTheme.Input : FlowTheme.DisabledInput))
             using (Pen pen = new Pen(!Enabled ? FlowTheme.Blend(FlowTheme.InputBorder, FlowTheme.Panel, .45) : Focused || DroppedDown ? FlowTheme.Gold : hover ? FlowTheme.HoverBorder : FlowTheme.InputBorder))
             {
                 g.FillPath(fill, path);
@@ -733,6 +733,7 @@ namespace FlowLaunch
 
     internal sealed class FlowTemplateList : ListBox
     {
+        protected override bool ShowFocusCues { get { return false; } }
         internal bool Tabs, Workflows;
         internal FlowTemplateList()
         {
@@ -774,7 +775,7 @@ namespace FlowLaunch
                 textBounds.X+=FlowTheme.P(24);textBounds.Width-=FlowTheme.P(24);
             }
             FlowTheme.Text(g, text, Font, selected ? FlowTheme.GoldLight : FlowTheme.Ink, textBounds, ContentAlignment.MiddleLeft);
-            if ((e.State & DrawItemState.Focus) != 0 && Focused) ControlPaint.DrawFocusRectangle(g, bounds, FlowTheme.Gold, BackColor);
+
         }
     }
 }

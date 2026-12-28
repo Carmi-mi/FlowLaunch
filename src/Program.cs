@@ -20,14 +20,12 @@ namespace FlowLaunch
     {
         private readonly Image brandMark;
         private readonly string positionFile;
-        private readonly ToolTip toolTip;
 
         private static readonly int Pad = FlowTheme.P(4);
         private static readonly int BodySize = FlowTheme.P(FlowTheme.CrestDiameter);
 
         private Point startLocation;
         private readonly SphereGesture gesture = new SphereGesture();
-        private bool hovering;
         private readonly System.Windows.Forms.Timer holdTimer;
 
         internal ContextMenuStrip DockMenu { get; set; }
@@ -55,15 +53,6 @@ namespace FlowLaunch
             Size = new Size(BodySize + Pad * 2, BodySize + Pad * 2);
             Cursor = Cursors.Hand;
             StartPosition = FormStartPosition.Manual;
-
-            toolTip = new ToolTip
-            {
-                InitialDelay = 240,
-                ReshowDelay = 120,
-                AutoPopDelay = 3500,
-                ShowAlways = true
-            };
-            toolTip.SetToolTip(this, "FlowLaunch · 单击或长按展开提示词 · 拖动移动 · 右键菜单");
 
             Rectangle area = Screen.PrimaryScreen.WorkingArea;
             Location = new Point(area.Right - Width - 20, area.Top + (area.Height - Height) / 2);
@@ -112,9 +101,8 @@ namespace FlowLaunch
                 var tile = new RectangleF(Pad, Pad, BodySize, BodySize);
                 for (int i = 3; i >= 1; i--)
                     using (var path = FlowTheme.Round(new RectangleF(Pad-i+1, Pad-i+2, BodySize+i*2-2, BodySize+i*2-2), BodySize*.24f))
-                    using (var shadow = new SolidBrush(Color.FromArgb(hovering ? 14 : 8, 23, 43, 58)))
+                    using (var shadow = new SolidBrush(Color.FromArgb(8, 23, 43, 58)))
                         g.FillPath(shadow, path);
-                if (hovering) tile.Inflate(FlowTheme.P(1), FlowTheme.P(1));
                 g.DrawImage(brandMark, tile);
             }
             return image;
@@ -151,22 +139,7 @@ namespace FlowLaunch
                     MoveSphere(cursor);
                 }
             }
-            else if (!hovering)
-            {
-                hovering = true;
-                UpdateSurface();
-            }
             base.OnMouseMove(e);
-        }
-
-        protected override void OnMouseLeave(EventArgs e)
-        {
-            if (hovering)
-            {
-                hovering = false;
-                UpdateSurface();
-            }
-            base.OnMouseLeave(e);
         }
 
         protected override void OnMouseUp(MouseEventArgs e)
@@ -219,7 +192,6 @@ namespace FlowLaunch
         {
             if (disposing)
             {
-                toolTip.Dispose();
                 holdTimer.Dispose();
                 brandMark.Dispose();
             }

@@ -11,7 +11,7 @@ using System.Windows.Forms;
 
 namespace FlowLaunch
 {
-    internal sealed class PromptComposer : Form
+    internal sealed partial class PromptComposer : Form
     {
         private readonly List<PromptTemplate> templates;
         private readonly ListBox list = new FlowTemplateList { Tabs=true,MultiColumn=true,ColumnWidth=150,HorizontalScrollbar=true };
@@ -20,7 +20,6 @@ namespace FlowLaunch
         private readonly FlowInput templateSearchFrame;
         private readonly Dictionary<string,List<PromptTemplate>> workflowTemplates = new Dictionary<string,List<PromptTemplate>>(StringComparer.OrdinalIgnoreCase);
         private readonly Dictionary<string,string> selectedTemplates = new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
-        private readonly FlowButton addWorkflow;
         private List<PromptWorkflows.WorkflowDefinition> library;
         private bool loadingWorkflows;
         private readonly Panel fields = new Panel { AutoScroll = true, BackColor = FlowTheme.Panel };
@@ -41,9 +40,9 @@ namespace FlowLaunch
         private readonly FlowSelect pasteKey = new FlowSelect(), sendKey = new FlowSelect();
         private readonly NumericUpDown delay = new NumericUpDown();
         private readonly FlowSelect deliveryClient = new FlowSelect { AccessibleName="投递客户端",Placeholder="选择客户端" };
-        private readonly FlowSelect deliveryProject = new FlowSelect { AccessibleName="目标项目",Placeholder="选择项目" };
+        private readonly FlowSelect deliveryProject = new FlowSelect { AccessibleName="目标项目",Placeholder="选择项目",WhiteWhenDisabled=true };
         private readonly FlowButton clientSettings = new FlowButton("↗ 客户端设置") { Quiet=true };
-        private readonly Label deliveryLabel = new Label { Text="目标 Agent",TextAlign=ContentAlignment.MiddleLeft,ForeColor=FlowTheme.Muted };
+        private readonly Label deliveryLabel = new Label { Text="目标 Agent",TextAlign=ContentAlignment.MiddleLeft,ForeColor=FlowTheme.Muted,BackColor=FlowTheme.Panel };
         private List<ClientProfile> clientProfiles;
         private readonly Dictionary<string, TextBox> values = new Dictionary<string, TextBox>();
         private readonly Dictionary<string, FlowSelect> selectors = new Dictionary<string, FlowSelect>();
@@ -62,11 +61,10 @@ namespace FlowLaunch
         private string projectPath;
         private readonly DateTime now = DateTime.Now;
         private readonly FlowButton back, minimize, maximize, close, manager, tuning, drag, copy, paste, submit;
-        private readonly ToolTip tips = new ToolTip();
+        private readonly ToolTip tips = new ToolTip { Active=false };
         private PromptTemplate current;
         private bool delivering, consumed, rendering, built, layingOutFields, updatingChoices, editingPreview;
         private bool disposingComposer;
-        internal event EventHandler BackRequested;
         internal static readonly Regex Variables = new Regex(@"\{\{\s*([^{}]+?)\s*\}\}", RegexOptions.Compiled);
         [DllImport("user32.dll")] private static extern bool ReleaseCapture();
         [DllImport("user32.dll")] private static extern IntPtr SendMessage(IntPtr hwnd, int message, IntPtr wparam, IntPtr lparam);
@@ -90,14 +88,14 @@ namespace FlowLaunch
             BackColor = FlowTheme.Background; ForeColor = FlowTheme.Ink; TopMost = false; KeyPreview = true;
             SetStyle(ControlStyles.OptimizedDoubleBuffer | ControlStyles.AllPaintingInWmPaint | ControlStyles.ResizeRedraw, true);
 
-            back = Button("返回工作流", delegate { if (delivering) return; if (managementView != null) { ReturnToFilling(); return; } if (BackRequested != null) BackRequested(this, EventArgs.Empty); else Close(); });
+            back = Button("返回填写", delegate { if (!delivering && managementView != null) ReturnToFilling(); });
             back.Quiet = true;
-            back.Outline = true;
+            back.Outline = true; back.Visible = false;
             minimize = Button("—", delegate { WindowState = FormWindowState.Minimized; }); minimize.Quiet = true;
             maximize = Button("□", delegate { ToggleMaximize(); }); maximize.Quiet = true;
             close = Button("×", delegate { Close(); }); close.Quiet = true; close.Font = FlowTheme.Font(17);
             close.Danger = true;
-            foreach (FlowButton button in new[] { minimize, maximize, close }) button.Caption = true;
+            foreach (FlowButton button in new[] { minimize, maximize, close }) {button.Caption=true;button.TabStop=false;}
             minimize.AccessibleName = "最小化"; maximize.AccessibleName = "最大化或还原"; close.AccessibleName = "关闭";
             manager = Button("☷  管理工作流", delegate { ManageLibrary(); }); manager.Quiet = true;
             manager.Font = FlowTheme.Font(9);
@@ -125,7 +123,6 @@ namespace FlowLaunch
             copy.Enabled = paste.Enabled = submit.Enabled = drag.Enabled = false;
             foreach (Control control in new Control[] { back, minimize, maximize, close, manager, tuning, drag, copy, paste, submit }) Controls.Add(control);
             tips.SetToolTip(drag, "按住此处，将完整提示词以纯文本拖入目标输入框；不会发送。");
-            tips.SetToolTip(back, "返回工作流轮盘");
 
             search.AccessibleName = "搜索工作流";
             searchFrame = new FlowInput(search) { Search = true }; Controls.Add(searchFrame);
@@ -133,7 +130,6 @@ namespace FlowLaunch
             search.TextChanged += delegate { FilterWorkflows(search.Text); };
             workflows.AccessibleName="工作流列表";workflows.BackColor=FlowTheme.Sidebar;workflows.ItemHeight=P(40);Controls.Add(workflows);
             workflows.SelectedIndexChanged+=delegate {if(!loadingWorkflows && workflows.SelectedItem is PromptWorkflows.WorkflowDefinition)SwitchWorkflow((PromptWorkflows.WorkflowDefinition)workflows.SelectedItem);};
-            addWorkflow=Button("+",delegate{ManageLibrary();});addWorkflow.Quiet=true;addWorkflow.AccessibleName="新增或管理工作流";Controls.Add(addWorkflow);
             templateSearch.AccessibleName="搜索模板";FlowTheme.Cue(templateSearch,"搜索模板…");
             templateSearchFrame=new FlowInput(templateSearch){Search=true};Controls.Add(templateSearchFrame);
             templateSearch.TextChanged+=delegate{Filter(templateSearch.Text);};
@@ -172,12 +168,12 @@ namespace FlowLaunch
             preview.MouseClick += delegate(object sender, MouseEventArgs e) { if (e.Button == MouseButtons.Left) EditPreview(); };
             preview.KeyDown += delegate(object sender, KeyEventArgs e) { if (e.KeyCode == Keys.Enter || e.KeyCode == Keys.F2) { e.SuppressKeyPress = true; EditPreview(); } };
             previewCard.MouseClick += delegate(object sender, MouseEventArgs e) { if (e.Button == MouseButtons.Left) EditPreview(); };
-            tips.SetToolTip(preview, "点击展开大窗口编辑；Enter / F2 也可打开");
+            tips.SetToolTip(preview, "点击在当前页面展开编辑；Enter / F2 也可打开");
             preview.TextChanged += delegate
             {
                 if (!rendering && current != null) previews[current] = preview.Text;
                 copy.Enabled = paste.Enabled = submit.Enabled = drag.Enabled = current != null && !string.IsNullOrWhiteSpace(preview.Text);
-                previewCard.Detail = preview.Text.Length + " 字符 · 点击展开编辑"; previewCard.Invalidate();
+                previewCard.Detail = preview.Text.Length + " 字符 · 当前页展开编辑"; previewCard.Invalidate();
             };
             previewCard.Controls.Add(preview); Controls.Add(previewCard);
             previewEdit = new FlowButton("点击展开编辑") { Quiet = true, Outline = true, Font = FlowTheme.Font(9), AccessibleName = "展开完整提示词编辑" };
@@ -194,7 +190,7 @@ namespace FlowLaunch
             };
             clientSettings.Click+=delegate {
                 if(delivering)return;
-                try { using(var editor=new ClientSettingsDialog(ClientProfileStore.Default.Load()))if(editor.ShowDialog(this)==DialogResult.OK)LoadDeliveryTargets(); }
+                try { InlinePages.Show(this,new ClientSettingsDialog(ClientProfileStore.Default.Load()),result=>{if(result==DialogResult.OK)LoadDeliveryTargets();}); }
                 catch(Exception error){status.Text=error.Message;}
             };
             tips.SetToolTip(deliveryClient,"手动点选保留原有行为；选择客户端后，自动发现、唤起并进入项目选择流程。");
@@ -280,20 +276,16 @@ namespace FlowLaunch
         {
             if (current == null || delivering || editingPreview) return;
             editingPreview = true;
-            try
-            {
-                using (var editor = new PreviewEditor(preview.Text, preview.SelectionStart))
-                    if (editor.ShowDialog(this) == DialogResult.OK)
-                    {
-                        preview.Text = editor.EditedText;
-                        status.Text = "完整提示词已更新，可继续复制或粘贴。";
-                    }
-            }
-            finally { editingPreview = false; }
+            var editor = new PreviewEditor(preview.Text, preview.SelectionStart);
+            try { InlinePages.Show(this,editor,result => {
+                editingPreview=false;
+                if(result==DialogResult.OK){preview.Text=editor.EditedText;status.Text="完整提示词已更新，可继续复制或粘贴。";}
+            }); }
+            catch { editingPreview=false;editor.Dispose();throw; }
         }
         internal void ManageLibrary()
         {
-            if (delivering) return;
+            if (delivering || ActiveInlinePage!=null) return;
             if (managementView != null) { managementView.Focus(); return; }
             try
             {
@@ -306,19 +298,20 @@ namespace FlowLaunch
                 managementHost = new Panel { BackColor = FlowTheme.Background };
                 Controls.Add(managementHost);
                 view.ReturnRequested += delegate { ReturnToFilling(); };
-                back.Text = "返回填写"; Text = "FlowLaunch · 启流 · 工作流与提示词管理"; AccessibleName = Text;
+                back.Text = "返回填写"; back.Visible=true; Text = "FlowLaunch · 启流 · 工作流与提示词管理"; AccessibleName = Text;
                 PerformLayout(); view.Embed(managementHost); managementHost.BringToFront(); Invalidate();
             }
-            catch (Exception e) { RestoreFillingView(); MessageBox.Show(this, e.Message, "管理工作流与提示词"); }
+            catch (Exception e) { RestoreFillingView(); status.Text=e.Message; }
         }
         internal bool ReturnToFilling(DialogResult? decision = null)
         {
             if (managementView == null) return true;
+            if (decision==null && managementView.HasUnsavedChanges) { AskBeforeLeaving(answer=>ReturnToFilling(answer));return false; }
             if (!managementView.CanLeave(decision)) return false;
             if (managementView.HasSaved)
             {
                 try { RefreshLibraryAfterSave(); }
-                catch (Exception e) { MessageBox.Show(this, e.Message, "刷新提示词"); return false; }
+                catch (Exception e) { status.Text=e.Message; return false; }
             }
             RestoreFillingView();
             return true;
@@ -368,7 +361,7 @@ namespace FlowLaunch
             managementView = null; managedWorkflow = null;
             if (fillingVisibility != null) foreach (var pair in fillingVisibility) if (!pair.Key.IsDisposed) pair.Key.Visible = pair.Value;
             fillingVisibility = null;
-            back.Text = "返回工作流"; Text = "FlowLaunch · 启流 · " + group; AccessibleName = Text;
+            back.Visible=false; Text = "FlowLaunch · 启流 · " + group; AccessibleName = Text;
             PerformLayout(); Invalidate(); preview.Focus();
         }
         private void ToggleSettings()
@@ -387,14 +380,13 @@ namespace FlowLaunch
             back.Bounds=new Rectangle(width-P(176),P(58),P(154),P(32));
             searchFrame.Bounds=new Rectangle(P(16),P(124),P(192),P(34));
             workflows.Bounds=new Rectangle(P(12),P(198),P(204),Math.Max(P(80),height-P(304)));
-            addWorkflow.Bounds=new Rectangle(P(181),P(169),P(28),P(26));
             manager.Bounds=new Rectangle(P(16),height-P(91),P(192),P(34));tuning.Bounds=new Rectangle(P(16),height-P(50),P(192),P(34));
-            list.Bounds=new Rectangle(left,P(137),Math.Max(P(160),contentWidth-P(175)),P(list.Items.Count*150>Math.Max(160,(contentWidth-P(175))/FlowTheme.Scale)?56:42));list.ItemHeight=P(38);list.ColumnWidth=P(150);
-            templateSearchFrame.Bounds=new Rectangle(width-P(177),P(140),P(155),P(32));
-            int bodyHeight=footerTop-P(196)-P(14),inputHeight=MeasureFields(Math.Max(1,contentWidth-P(40))).Height;
-            int desired=P(84)+inputHeight,previewReserve=P(190);
+            list.Bounds=new Rectangle(left,P(117),Math.Max(P(160),contentWidth-P(175)),P(list.Items.Count*150>Math.Max(160,(contentWidth-P(175))/FlowTheme.Scale)?56:42));list.ItemHeight=P(38);list.ColumnWidth=P(150);
+            templateSearchFrame.Bounds=new Rectangle(width-P(177),P(120),P(155),P(32));
+            int bodyHeight=footerTop-P(176)-P(14),inputHeight=MeasureFields(Math.Max(1,contentWidth-P(40))).Height;
+            int desired=P(84)+inputHeight,previewReserve=P(166);
             int topHeight=Math.Min(Math.Max(P(168),desired),Math.Max(P(168),bodyHeight-previewReserve-P(16)));
-            taskCard.Bounds=new Rectangle(left,P(196),contentWidth,topHeight);
+            taskCard.Bounds=new Rectangle(left,P(176),contentWidth,topHeight);
             int toolY=P(15),toolH=P(30);
             presetDelete.Bounds=new Rectangle(taskCard.Width-P(58),toolY,P(42),toolH);
             presetUpdate.Bounds=new Rectangle(presetDelete.Left-P(54),toolY,P(48),toolH);presetUpdate.Text="更新";
@@ -413,10 +405,14 @@ namespace FlowLaunch
             clientSettings.Bounds=new Rectangle(deliveryProject.Right+P(10),targetY,P(104),P(32));
             paste.Bounds=new Rectangle(width-P(166),actionY,P(144),P(36));submit.Bounds=new Rectangle(paste.Left-P(146),actionY,P(136),P(36));copy.Bounds=new Rectangle(submit.Left-P(78),actionY,P(68),P(36));
             status.Bounds=new Rectangle(left,height-P(26),Math.Max(P(100),contentWidth-P(10)),P(16));status.TextAlign=ContentAlignment.MiddleLeft;
-            settings.Bounds=new Rectangle(P(232),height-P(236),Math.Min(P(580),width-P(254)),P(126));
-            int optionWidth=(settings.Width-P(64))/3;
-            for(int i=0;i<3;i++){settings.Controls[i].Bounds=new Rectangle(P(20)+i*(optionWidth+P(12)),P(56),optionWidth,P(34));settings.Controls[i+3].Bounds=new Rectangle(P(20)+i*(optionWidth+P(12)),P(22),optionWidth,P(24));}
+            settings.Bounds=new Rectangle(P(16),tuning.Top-P(238),P(192),P(230));
+            for(int i=0;i<3;i++) {
+                settings.Controls[i+3].Bounds=new Rectangle(P(16),P(14+i*68),settings.Width-P(32),P(22));
+                settings.Controls[i].Bounds=new Rectangle(P(16),P(38+i*68),settings.Width-P(32),P(34));
+            }
             LayoutFields();
+            LayoutInlinePage();
+            if(settings.Visible && ActiveInlinePage==null)settings.BringToFront();
             if(Width>0 && Height>0){Region old=Region;using(var path=FlowTheme.Round(new RectangleF(0,0,Width,Height),WindowState==FormWindowState.Maximized?0:P(9)))Region=new Region(path);if(old!=null)old.Dispose();}
         }
         private sealed class FieldPlacement
@@ -440,59 +436,29 @@ namespace FlowLaunch
             // Measure the rendered text independently of the label's previous bounds;
             // resizing must not alternate between wrapping measurements and add a bar.
             using (var graphics = Graphics.FromHwnd(IntPtr.Zero))
-                return Math.Max(P(20), (int)Math.Ceiling(graphics.MeasureString(label.Text, label.Font, Math.Max(1, width - P(4))).Height) + P(4));
+                return Math.Max(P(20), (int)Math.Ceiling(graphics.MeasureString(label.Text, label.Font, Math.Max(1, width - P(4))).Height));
         }
         private FieldLayout MeasureFields(int width)
         {
-            var result = new FieldLayout { Width = width };
-            if (fieldFrames.Count == 0) return result;
-            int columnGap = P(20), labelGap = P(12), rowGap = P(12);
-            bool columns = width >= P(700);
-            int columnWidth = (width - columnGap) / 2;
-            int inlineLimit = Math.Min(P(columns ? 150 : 112), (columns ? columnWidth : width) - P(168) - labelGap);
-            var rows = new List<int[]>();
-            Func<int, bool> canPair = index => index < fieldFrames.Count && !fieldFrames[index].Editor.Multiline
-                && LabelWidth(index) <= inlineLimit;
-            for (int i = 0; i < fieldFrames.Count;)
-            {
-                if (columns && canPair(i) && canPair(i + 1)) { rows.Add(new[] { i, i + 1 }); i += 2; }
-                else { rows.Add(new[] { i }); i++; }
-            }
-            // Short labels align within their column. Long labels never widen that
-            // column; they use a full-width, wrapping label above their input instead.
-            int[] labelWidths = { P(40), P(40) };
-            foreach (int[] row in rows)
-                for (int side = 0; side < row.Length; side++)
-                    if (!fieldFrames[row[side]].Editor.Multiline && LabelWidth(row[side]) <= inlineLimit)
-                        labelWidths[side] = Math.Max(labelWidths[side], LabelWidth(row[side]));
-            int y = 0;
-            foreach (int[] row in rows)
-            {
-                int rowHeight = 0;
-                for (int side = 0; side < row.Length; side++)
-                {
-                    int index = row[side], left = side == 0 ? 0 : columnWidth + columnGap;
-                    int cellWidth = row.Length == 1 ? width : side == 0 ? columnWidth : width - left;
-                    bool stacked = fieldFrames[index].Editor.Multiline || LabelWidth(index) > inlineLimit;
-                    int inputHeight = P(fieldFrames[index].Editor.Multiline ? 54 : 36);
-                    var item = new FieldPlacement { Index = index, Stacked = stacked };
-                    if (stacked)
-                    {
-                        int labelHeight = WrappedLabelHeight(fieldLabels[index], cellWidth);
-                        item.Label = new Rectangle(left, y, cellWidth, labelHeight);
-                        item.Input = new Rectangle(left, y + labelHeight + P(4), cellWidth, inputHeight);
-                    }
-                    else
-                    {
-                        item.Label = new Rectangle(left, y, labelWidths[side], inputHeight);
-                        item.Input = new Rectangle(left + labelWidths[side] + labelGap, y, cellWidth - labelWidths[side] - labelGap, inputHeight);
-                    }
-                    rowHeight = Math.Max(rowHeight, item.Input.Bottom - y); result.Items.Add(item);
+            var result = new FieldLayout { Width=width };
+            int gap=P(20), rowGap=P(10), y=0;
+            bool columns=width>=P(700);
+            int cellWidth=(width-gap)/2;
+            Func<int,bool> pairable=i=>i<fieldFrames.Count && !fieldFrames[i].Editor.Multiline && LabelWidth(i)<=cellWidth;
+            for(int i=0;i<fieldFrames.Count;) {
+                bool pair=columns && pairable(i) && pairable(i+1);
+                int count=pair?2:1, labelHeight=0;
+                for(int side=0;side<count;side++)labelHeight=Math.Max(labelHeight,WrappedLabelHeight(fieldLabels[i+side],pair?cellWidth:width));
+                int rowHeight=0;
+                for(int side=0;side<count;side++) {
+                    int index=i+side,left=side*(cellWidth+gap),w=pair?(side==0?cellWidth:width-left):width;
+                    int inputHeight=P(fieldFrames[index].Editor.Multiline?54:36);
+                    var item=new FieldPlacement {Index=index,Stacked=true,Label=new Rectangle(left,y,w,labelHeight),Input=new Rectangle(left,y+labelHeight+P(6),w,inputHeight)};
+                    result.Items.Add(item);rowHeight=Math.Max(rowHeight,item.Input.Bottom-y);
                 }
-                y += rowHeight + rowGap;
+                i+=count;y+=rowHeight+rowGap;
             }
-            result.Height = y - rowGap;
-            return result;
+            result.Height=Math.Max(0,y-rowGap);return result;
         }
         private void LayoutFields()
         {
@@ -522,28 +488,30 @@ namespace FlowLaunch
         {
             if(disposingComposer || Disposing || IsDisposed)return;
             var g=e.Graphics;g.SmoothingMode=SmoothingMode.AntiAlias;g.Clear(FlowTheme.Background);
-            using(var sidebar=new SolidBrush(FlowTheme.Sidebar))g.FillRectangle(sidebar,P(1),P(32),P(223),Height-P(33));
+            bool fillingChrome=managementView==null;
+            if(fillingChrome)using(var sidebar=new SolidBrush(FlowTheme.Sidebar))g.FillRectangle(sidebar,P(1),P(32),P(223),Height-P(33));
             bool narrow=ClientSize.Width<P(1160);int footerTop=Height-P(narrow?136:102);
-            using(var white=new SolidBrush(FlowTheme.Panel))g.FillRectangle(white,P(225),footerTop,Width-P(226),Height-footerTop-P(1));
+            if(fillingChrome && ActiveInlinePage==null)using(var white=new SolidBrush(FlowTheme.Panel))g.FillRectangle(white,P(225),footerTop,Width-P(226),Height-footerTop-P(1));
             using(var pen=new Pen(FlowTheme.Divider)) {
-                g.DrawLine(pen,P(224),P(32),P(224),Height-P(1));g.DrawLine(pen,P(1),P(32),Width-P(1),P(32));
-                g.DrawLine(pen,P(16),P(112),P(208),P(112));g.DrawLine(pen,P(16),Height-P(104),P(208),Height-P(104));
-                g.DrawLine(pen,P(244),P(180),Width-P(22),P(180));g.DrawLine(pen,P(225),footerTop,Width-P(1),footerTop);
+                if(fillingChrome)g.DrawLine(pen,P(224),P(32),P(224),Height-P(1));g.DrawLine(pen,P(1),P(32),Width-P(1),P(32));
+                if(fillingChrome){g.DrawLine(pen,P(16),P(112),P(208),P(112));g.DrawLine(pen,P(16),Height-P(104),P(208),Height-P(104));}
+                if(fillingChrome && ActiveInlinePage==null){g.DrawLine(pen,P(244),P(160),Width-P(22),P(160));g.DrawLine(pen,P(225),footerTop,Width-P(1),footerTop);}
             }
             FlowTheme.Crest(g,crest,new RectangleF(P(9),P(6),P(20),P(20)));
             using(var font=FlowTheme.Font(8.5f))FlowTheme.Text(g,"FlowLaunch · 启流",font,FlowTheme.Ink,new Rectangle(P(34),P(2),P(260),P(28)),ContentAlignment.MiddleLeft);
             FlowTheme.Crest(g,crest,new RectangleF(P(17),P(53),P(38),P(43)));
             using(var font=FlowTheme.Font(11,FontStyle.Bold))FlowTheme.Text(g,"FlowLaunch",font,FlowTheme.Ink,new Rectangle(P(60),P(55),P(145),P(24)),ContentAlignment.MiddleLeft);
             using(var font=FlowTheme.Font(8.5f)){FlowTheme.Text(g,"启流",font,FlowTheme.Muted,new Rectangle(P(61),P(79),P(76),P(20)),ContentAlignment.MiddleLeft);FlowTheme.Text(g,"v"+PromptToolProgram.Version,font,FlowTheme.Muted,new Rectangle(P(150),P(81),P(60),P(18)),ContentAlignment.MiddleRight);FlowTheme.Text(g,"我的工作流",font,FlowTheme.Muted,new Rectangle(P(22),P(169),P(130),P(26)),ContentAlignment.MiddleLeft);}
-            if(managementView==null) {
-                using(var font=FlowTheme.Font(14,FontStyle.Bold))FlowTheme.Text(g,group,font,FlowTheme.Ink,new Rectangle(P(244),P(56),Math.Max(P(100),back.Left-P(266)),P(30)),ContentAlignment.MiddleLeft);
+            if(managementView==null && ActiveInlinePage==null) {
+                using(var font=FlowTheme.Font(14,FontStyle.Bold))FlowTheme.Text(g,group,font,FlowTheme.Ink,new Rectangle(P(244),P(56),Math.Max(P(100),Width-P(280)),P(30)),ContentAlignment.MiddleLeft);
                 using(var font=FlowTheme.Font(9))FlowTheme.Text(g,"准备好参数，开始下一次探索",font,FlowTheme.Muted,new Rectangle(P(244),P(91),Width-P(280),P(25)),ContentAlignment.MiddleLeft);
                 using(var font=FlowTheme.Font(8.5f)){
                     FlowTheme.Text(g,"目标项目",font,FlowTheme.Muted,new Rectangle(deliveryProject.Left,footerTop+P(8),P(140),P(20)),ContentAlignment.MiddleLeft);
                     FlowTheme.Text(g,"请先检查预览内容",font,FlowTheme.Muted,new Rectangle(copy.Left,narrow?footerTop+P(8):copy.Top-P(25),Width-copy.Left-P(22),P(20)),ContentAlignment.MiddleRight);
                 }
             }
-            if(managementView!=null)using(var font=FlowTheme.Font(13,FontStyle.Bold))FlowTheme.Text(g,"工作流与提示词管理",font,FlowTheme.Ink,new Rectangle(P(244),P(57),Width-P(440),P(38)),ContentAlignment.MiddleLeft);
+            if(ActiveInlinePage!=null)using(var titleFont=FlowTheme.Font(14,FontStyle.Bold))FlowTheme.Text(g,ActiveInlinePage.Text.Replace("FlowLaunch · 启流 · ","").Replace("FlowLaunch · ",""),titleFont,FlowTheme.Ink,new Rectangle(P(244),P(56),Width-P(280),P(42)),ContentAlignment.MiddleLeft);
+            if(managementView!=null && ActiveInlinePage==null)using(var font=FlowTheme.Font(13,FontStyle.Bold))FlowTheme.Text(g,"工作流与提示词管理",font,FlowTheme.Ink,new Rectangle(P(244),P(57),Width-P(440),P(38)),ContentAlignment.MiddleLeft);
             using(var path=FlowTheme.Round(new RectangleF(0,0,Width-1f,Height-1f),P(9)))using(var pen=new Pen(FlowTheme.WindowBorder))g.DrawPath(pen,path);
             base.OnPaint(e);
         }
@@ -567,6 +535,11 @@ namespace FlowLaunch
         }
         protected override void OnKeyDown(KeyEventArgs e)
         {
+            if (ActiveInlinePage!=null) {
+                if(e.KeyCode==Keys.Escape){CloseInlinePage(DialogResult.Cancel);e.SuppressKeyPress=true;}
+                else if(e.Control && e.KeyCode==Keys.Enter && ActiveInlinePage is PreviewEditor){CloseInlinePage(DialogResult.OK);e.SuppressKeyPress=true;}
+                base.OnKeyDown(e);return;
+            }
             if (managementView != null)
             {
                 if (e.KeyCode == Keys.Escape) { ReturnToFilling(); e.SuppressKeyPress = true; }
@@ -580,7 +553,10 @@ namespace FlowLaunch
         }
         protected override void OnFormClosing(FormClosingEventArgs e)
         {
-            if (managementView != null && !managementView.CanLeave()) e.Cancel = true;
+            if (!allowClosing && managementView!=null && managementView.HasUnsavedChanges) {
+                e.Cancel=true;
+                AskBeforeLeaving(answer=>{if(managementView.CanLeave(answer)){allowClosing=true;Close();}});
+            }
             base.OnFormClosing(e);
         }
         private void Filter(string query)
@@ -613,7 +589,7 @@ namespace FlowLaunch
                 if (name == "clipboard" || name == "date" || name == "time") continue;
                 Label label = new FlowFieldLabel { Text = name, Font = FlowTheme.Font(9.5f), ForeColor = FlowTheme.Secondary, TextAlign = ContentAlignment.MiddleLeft,
                     AutoEllipsis = false, UseMnemonic = false, UseCompatibleTextRendering = true, BackColor = Color.Transparent, Margin = Padding.Empty, AccessibleName = name };
-                TextBox editor = new TextBox { Multiline = Regex.IsMatch(name, "输入|目标|要求|约束|证据|记录|描述|内容|交接|疑问"), AcceptsReturn = true, AccessibleName = name };
+                TextBox editor = new TextBox { Multiline = Regex.IsMatch(name, "输入|目标|要求|约束|证据|记录|描述|内容|交接|疑问|原文|正文|文本"), AcceptsReturn = true, AccessibleName = name };
                 FlowTheme.Cue(editor, "填写" + name);
                 if (editor.Multiline) editor.ScrollBars = ScrollBars.Vertical;
                 Dictionary<string, string> draft;
@@ -720,9 +696,11 @@ namespace FlowLaunch
         {
             if (delivering || presetChoice.SelectedIndex < 0 || presetChoice.SelectedIndex >= visiblePresets.Count) return;
             var preset = visiblePresets[presetChoice.SelectedIndex];
-            if (MessageBox.Show(this, "删除预设“" + preset.name + "”？当前填写内容会保留。", "删除填写预设", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
-            try { DeleteFillingPreset(preset.id); }
-            catch (Exception e) { if (!(e is IOException || e is UnauthorizedAccessException)) throw; status.Text = e.Message; }
+            InlinePages.Confirm(this,"删除填写预设","删除预设“"+preset.name+"”？当前填写内容会保留。",answer=> {
+                if(answer!=DialogResult.Yes)return;
+                try {DeleteFillingPreset(preset.id);}
+                catch(Exception e){if(!(e is IOException || e is UnauthorizedAccessException))throw;status.Text=e.Message;}
+            });
         }
         internal bool DeleteFillingPreset(string id)
         {
@@ -899,7 +877,7 @@ namespace FlowLaunch
                 if (!IsDisposed)
                 {
                     status.Text = e.Message; Show(); Activate();
-                    MessageBox.Show(this, e.Message, consumed ? "请先检查目标输入框" : "自动粘贴未完成", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    InlinePages.Message(this,consumed ? "请先检查目标输入框" : "自动粘贴未完成",e.Message);
                 }
             }
             finally { delivering = false; }
@@ -947,6 +925,7 @@ namespace FlowLaunch
             KeyDown += delegate(object sender, KeyEventArgs e) { if (e.Control && e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; DialogResult = DialogResult.OK; Close(); } };
             Shown += delegate { editor.Focus(); editor.SelectionStart = Math.Max(0, Math.Min(selectionStart, editor.TextLength)); editor.ScrollToCaret(); };
         }
+        internal void SetReadOnly() { editor.ReadOnly=true; }
         internal void ConfigureInput(bool wordWrap, int maxLength)
         {
             editor.WordWrap = wordWrap; editor.ScrollBars = wordWrap ? ScrollBars.Vertical : ScrollBars.Both;

@@ -37,24 +37,17 @@ namespace FlowLaunch
             File.WriteAllText(bundled, new JavaScriptSerializer().Serialize(data));
             return new WorkflowStore(Path.Combine(root, "user.json"), bundled, root);
         }
-        private static void ModalOwner(PromptComposer form, Action open, bool variableEditor)
+        private static void InlineOwner(PromptComposer form, Action open, bool variableEditor)
         {
-            bool seen = false; Exception failure = null;
-            using (var timer = new Timer { Interval = 80 })
-            {
-                timer.Tick += delegate
-                {
-                    Form dialog = Application.OpenForms.Cast<Form>().FirstOrDefault(item => variableEditor ? item is VariableEditor : item is PreviewEditor);
-                    if (dialog == null) return;
-                    timer.Stop(); seen = true;
-                    try { Check(dialog.Owner == form && !dialog.TopMost, "Nested editor belongs to the existing root window without topmost behavior"); }
-                    catch (Exception e) { failure = e; }
-                    dialog.DialogResult = DialogResult.Cancel; dialog.Close();
-                };
-                timer.Start(); open();
-            }
-            if (failure != null) throw failure;
-            Check(seen && View(form) != null, "Closing nested editor returns to the same embedded management page");
+            var view = View(form);
+            IntPtr handle = form.Handle;
+            int windows = Windows();
+            open(); Application.DoEvents();
+            var page = form.ActiveInlinePage;
+            Check(page != null && (variableEditor ? page is VariableEditor : page is PreviewEditor), "Requested editor opens in the existing management window");
+            Check(!page.TopLevel && page.TopLevelControl == form && !page.TopMost && form.Handle == handle && Windows() == windows, "Nested editor shares the root window without adding a top-level window");
+            form.CloseInlinePage(DialogResult.Cancel); Application.DoEvents();
+            Check(form.ActiveInlinePage == null && View(form) == view && view.Visible && form.Handle == handle, "Closing nested editor returns to the same embedded management page");
         }
         private static void Run(string root)
         {
@@ -68,7 +61,7 @@ namespace FlowLaunch
                     form.Size = size; form.PerformLayout();
                     var presetChoice = Field<FlowSelect>(form, "presetChoice"); var inputArea = Field<Panel>(form, "fields");
                     Check(presetChoice.Left >= FlowTheme.P(180) && presetChoice.Top >= FlowTheme.P(12) && presetChoice.Bottom <= FlowTheme.P(58) && inputArea.Top > presetChoice.Bottom, "Preset controls never overlap the title or variable inputs");
-                    Check(Field<TextBox>(form, "preview").Height >= FlowTheme.P(90), "Preview remains usable at supported window sizes");
+                    Check(Field<TextBox>(form, "preview").Height >= Field<TextBox>(form,"preview").Font.Height*3, "Compact preview retains at least three readable lines before in-page expansion");
                 }
                 form.Size = new Size(FlowTheme.P(1120), FlowTheme.P(820));
                 using (var image = new Bitmap(form.Width, form.Height)) { form.DrawToBitmap(image, new Rectangle(Point.Empty, image.Size)); image.Save(Path.Combine(root, "filling-layout.png")); }
@@ -88,8 +81,8 @@ namespace FlowLaunch
                 Check(blocked.SuppressKeyPress && View(form) == view, "Management page suppresses the filling-page delivery shortcut");
                 form.ManageLibrary(); Check(View(form) == view && Windows() == windows, "Repeated management clicks do not create another window or view");
                 using (var image = new Bitmap(form.Width, form.Height)) { form.DrawToBitmap(image, new Rectangle(Point.Empty, image.Size)); image.Save(Path.Combine(root, "inline-management.png")); }
-                ModalOwner(form, () => Field<FlowButton>(view, "variableSettings").PerformClick(), true);
-                ModalOwner(form, () => Field<FlowInput>(view, "contentFrame").Controls.OfType<FlowButton>().Single().PerformClick(), false);
+                InlineOwner(form, () => Field<FlowButton>(view, "variableSettings").PerformClick(), true);
+                InlineOwner(form, () => Field<FlowInput>(view, "contentFrame").Controls.OfType<FlowButton>().Single().PerformClick(), false);
                 Check(form.ReturnToFilling() && form.Handle == handle && input.Handle == inputHandle && preview.Text == manual, "Returning without edits preserves filling controls and manual preview in place");
                 form.ManageLibrary(); view = View(form); Set(view, "templateName", "未保存名称");
                 Check(!form.ReturnToFilling(DialogResult.Cancel) && View(form) == view, "Canceling leave keeps unsaved management edits visible");

@@ -145,7 +145,7 @@ namespace FlowLaunch
             if(foreground!=null)return foreground;
             throw new InvalidOperationException("该客户端有多个主窗口，请先前置要使用的窗口，再从 FlowLaunch 发起投递。");
         }
-        private static ClientWindow ChooseForDelivery(List<ClientWindow> windows)
+        private static async Task<ClientWindow> ChooseForDelivery(Form owner,List<ClientWindow> windows)
         {
             if(windows.Count<2)return Choose(windows);
             using(var form=new Form { Text="FlowLaunch · 启流 · 选择客户端窗口",Size=new Size(FlowTheme.P(660),FlowTheme.P(190)),StartPosition=FormStartPosition.CenterScreen,BackColor=FlowTheme.Background,ForeColor=FlowTheme.Ink,FormBorderStyle=FormBorderStyle.FixedDialog,MaximizeBox=false,MinimizeBox=false }) {
@@ -154,7 +154,7 @@ namespace FlowLaunch
                 var use=new FlowButton("使用此窗口") { Primary=true,DialogResult=DialogResult.OK,Enabled=false,Bounds=new Rectangle(FlowTheme.P(470),FlowTheme.P(78),FlowTheme.P(150),FlowTheme.P(36)) };
                 var cancel=new FlowButton("取消") { DialogResult=DialogResult.Cancel,Bounds=new Rectangle(FlowTheme.P(350),FlowTheme.P(78),FlowTheme.P(100),FlowTheme.P(36)) };
                 choice.SelectedIndexChanged+=delegate{use.Enabled=choice.SelectedIndex>=0;};form.Controls.Add(choice);form.Controls.Add(use);form.Controls.Add(cancel);form.CancelButton=cancel;
-                if(form.ShowDialog()!=DialogResult.OK)throw new InvalidOperationException("已取消，填写内容已保留。");
+                if(await InlinePages.ShowAsync(owner,form)!=DialogResult.OK)throw new InvalidOperationException("已取消，填写内容已保留。");
                 return choice.SelectedItem as ClientWindow;
             }
         }
@@ -175,13 +175,13 @@ namespace FlowLaunch
         }
         internal static async Task<ClientWindow> EnsureReady(Form owner, ClientProfile profile, ClientLaunchEntry launch)
         {
-            var target=ChooseForDelivery(Find(profile)); bool cold=target==null;
+            var target=await ChooseForDelivery(owner,Find(profile)); bool cold=target==null;
             if(target==null) {
                 if(!launch.Available)throw new InvalidOperationException("未找到 "+profile.displayName+" 的启动入口，请打开客户端设置。");
                 if(!string.IsNullOrEmpty(launch.AppId)) Process.Start(new ProcessStartInfo("explorer.exe", "shell:AppsFolder\\"+launch.AppId) { UseShellExecute=true });
                 else Process.Start(new ProcessStartInfo(launch.Executable) { UseShellExecute=true });
                 var timer=Stopwatch.StartNew();
-                while(target==null && timer.ElapsedMilliseconds<30000) { await Pause(owner,200); target=ChooseForDelivery(Find(profile)); }
+                while(target==null && timer.ElapsedMilliseconds<30000) { await Pause(owner,200); target=await ChooseForDelivery(owner,Find(profile)); }
                 if(target==null)throw new TimeoutException("等待客户端主窗口超时，填写内容已保留。");
                 await Pause(owner,profile.coldStartExtra);
             }
@@ -668,7 +668,7 @@ namespace FlowLaunch
         {
             Report("confirming-project"+(ProjectSearchDiagnostic==null?"":":"+ProjectSearchDiagnostic));
             using(var confirmation=new ProjectHandoff(profile.displayName,projectPath,startupNeedsAttention,projectName)) {
-                if(confirmation.ShowDialog()!=DialogResult.OK)throw new InvalidOperationException("已取消，填写内容已保留。");
+                if(await InlinePages.ShowAsync(owner,confirmation)!=DialogResult.OK)throw new InvalidOperationException("已取消，填写内容已保留。");
             }
             await ClientWindows.Activate(target);
             if(newChat)await NewChat();
@@ -807,10 +807,13 @@ namespace FlowLaunch
             var save=new FlowButton("保存") { Primary=true,Size=new Size(FlowTheme.P(100),FlowTheme.P(36)) };
             var cancel=new FlowButton("取消") { DialogResult=DialogResult.Cancel,Size=save.Size };footer.Controls.Add(save);footer.Controls.Add(cancel);CancelButton=cancel;
             var adapt=new FlowButton("适配其他 Agent") { Outline=true,Size=new Size(FlowTheme.P(154),FlowTheme.P(36)) };footer.Controls.Add(adapt);
-            adapt.Click+=delegate {try {Process.Start(new ProcessStartInfo(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"AGENT-ADAPTER-GUIDE.md")){UseShellExecute=true});}catch(Exception e){MessageBox.Show(this,e.Message,"适配指南");}};
-            client.SelectedIndexChanged+=delegate { try { CaptureDraft();ShowSelected(); }catch(Exception e){MessageBox.Show(this,e.Message,"客户端设置");} };
-            discover.Click+=delegate { try { CaptureDraft();var found=ClientDiscovery.Resolve(selected);if(!found.Available)throw new IOException(found.Description);fields["exePath"].Text=found.Executable??"";fields["appUserModelId"].Text=found.AppId??""; }catch(Exception e){MessageBox.Show(this,e.Message,"启动入口");} };
-            save.Click+=delegate { try { CaptureDraft();ClientProfileStore.Default.Save(profiles);DialogResult=DialogResult.OK;Close(); }catch(Exception e){MessageBox.Show(this,e.Message,"客户端设置未保存");} };
+            adapt.Click+=delegate {try {
+                var guide=new PreviewEditor(File.ReadAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"AGENT-ADAPTER-GUIDE.md")),0,"适配其他 Agent","适配指南 · 在当前页面阅读");
+                guide.SetReadOnly();InlinePages.Show(this,guide);
+            }catch(Exception e){description.Text=e.Message;description.ForeColor=FlowTheme.Danger;}};
+            client.SelectedIndexChanged+=delegate { try { CaptureDraft();ShowSelected(); }catch(Exception e){description.Text=e.Message;description.ForeColor=FlowTheme.Danger;} };
+            discover.Click+=delegate { try { CaptureDraft();var found=ClientDiscovery.Resolve(selected);if(!found.Available)throw new IOException(found.Description);fields["exePath"].Text=found.Executable??"";fields["appUserModelId"].Text=found.AppId??""; }catch(Exception e){description.Text=e.Message;description.ForeColor=FlowTheme.Danger;} };
+            save.Click+=delegate { try { CaptureDraft();ClientProfileStore.Default.Save(profiles);DialogResult=DialogResult.OK;Close(); }catch(Exception e){description.Text=e.Message;description.ForeColor=FlowTheme.Danger;} };
             client.SelectedIndex=0;
         }
         private void ShowSelected()

@@ -23,7 +23,7 @@ $crest = Join-Path $sourceRoot 'assets/flow-mark.png'
 $compiler = Join-Path $env:WINDIR 'Microsoft.NET/Framework64/v4.0.30319/csc.exe'
 if (-not (Test-Path -LiteralPath $compiler)) { throw 'Build requires Windows x64 and .NET Framework 4.8.' }
 $wpf = Join-Path $env:WINDIR 'Microsoft.NET/Framework64/v4.0.30319/WPF'
-$sources = @('CommunityProgram.cs','Program.cs','FlowProfile.cs','SphereGesture.cs','PromptWorkflows.cs','WorkflowStore.cs','WorkflowManager.cs','WorkflowApi.cs','TemplateVariables.cs','SharedVariables.cs','FillingPresets.cs','FlowTheme.cs','WorkflowWheel.cs','PromptComposer.cs','NativeAgentDelivery.cs','ClientDelivery.cs') | ForEach-Object { Join-Path $sourceRoot $_ }
+$sources = @('CommunityProgram.cs','Program.cs','FlowProfile.cs','SphereGesture.cs','PromptWorkflows.cs','WorkflowStore.cs','WorkflowManager.cs','WorkflowApi.cs','TemplateVariables.cs','SharedVariables.cs','FillingPresets.cs','FlowTheme.cs','WorkflowWheel.cs','PromptComposer.cs','InlinePages.cs','NativeAgentDelivery.cs','ClientDelivery.cs') | ForEach-Object { Join-Path $sourceRoot $_ }
 $exePath = Join-Path $packageRoot 'FlowLaunch.exe'
 $arguments = @('/nologo','/codepage:65001','/target:winexe','/platform:x64','/optimize+','/define:FLOWLAUNCH_COMMUNITY','/main:FlowLaunch.PromptToolProgram',('/win32icon:'+$iconPath),'/r:System.dll','/r:System.Core.dll','/r:System.Drawing.dll','/r:System.Windows.Forms.dll','/r:System.Net.Http.dll','/r:System.Web.Extensions.dll',"/r:$wpf/UIAutomationClient.dll","/r:$wpf/UIAutomationTypes.dll","/r:$wpf/WindowsBase.dll",('/resource:'+$crest+',FlowMark.png'),('/out:'+$exePath))
 & $compiler @arguments @sources

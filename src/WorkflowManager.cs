@@ -15,11 +15,12 @@ namespace FlowLaunch
         internal readonly WorkflowDocument Document;
         internal bool HasSaved { get; private set; }
         internal bool Embedded { get; private set; }
+        internal bool HasUnsavedChanges { get { return dirty && !discard; } }
         internal event EventHandler ReturnRequested;
         private readonly ListBox workflows = new FlowTemplateList(), templates = new FlowTemplateList();
         private readonly TextBox workflowName = new TextBox(), directory = new TextBox(), templateName = new TextBox(), content = new TextBox();
         private readonly FlowInput nameFrame, directoryFrame, templateFrame, contentFrame;
-        private readonly FlowCard workflowCard = new FlowCard { Title = "工作流", CountBadge = true, FooterTools = true }, templateCard = new FlowCard { Title = "提示词", CountBadge = true, FooterTools = true }, editorCard = new FlowCard { Title = "编辑选中项" };
+        private readonly FlowCard workflowCard = new FlowCard { Title = "工作流", HeaderDivider = false, FooterTools = true }, templateCard = new FlowCard { Title = "提示词", HeaderDivider = false, FooterTools = true }, editorCard = new FlowCard { Title = "编辑选中项", HeaderDivider=false };
         private readonly FlowButton addWorkflow, deleteWorkflow, addTemplate, deleteTemplate, browse, save, close, location, variableSettings;
         private readonly Label nameLabel, directoryLabel, templateLabel, contentLabel, variableHint, status;
         private readonly Image crest;
@@ -69,13 +70,13 @@ namespace FlowLaunch
             variableHint = Label("支持 {{变量名}}，使用时自动生成填写项", editorCard); variableHint.Font = FlowTheme.Font(8.5f); variableHint.ForeColor = FlowTheme.Muted; variableHint.TextAlign = ContentAlignment.MiddleRight;
             browse = Button("选择目录", delegate
             {
-                using (FolderBrowserDialog picker = new FolderBrowserDialog { Description = "选择这个工作流对应的项目目录", SelectedPath = Directory.Exists(directory.Text) ? directory.Text : store.Root, ShowNewFolderButton = false })
-                    if (picker.ShowDialog(TopLevelControl ?? this) == DialogResult.OK) directory.Text = picker.SelectedPath;
+                var picker=new InlineDirectoryPicker(directory.Text,store.Root);
+                InlinePages.Show(this,picker,result=>{if(result==DialogResult.OK)directory.Text=picker.SelectedPath;});
             }, editorCard);
             variableSettings = Button("变量设置（下拉 / 默认值）", delegate
             {
                 if (selectedTemplate == null) return;
-                using (VariableEditor editor = new VariableEditor(selectedTemplate, Document.SharedVariables)) if (editor.ShowDialog(TopLevelControl ?? this) == DialogResult.OK) MarkDirty(Embedded ? "变量设置已更新，请保存并返回。" : "变量设置已更新，请保存全部。");
+                InlinePages.Show(this,new VariableEditor(selectedTemplate,Document.SharedVariables),result=>{if(result==DialogResult.OK)MarkDirty(Embedded ? "变量设置已更新，请保存并返回。" : "变量设置已更新，请保存全部。");});
             }, editorCard);
             variableSettings.Quiet = true;
             variableSettings.AccentOutline = true; browse.Outline = true;
@@ -84,7 +85,7 @@ namespace FlowLaunch
             close = Button("关闭", delegate { if (Embedded) { if (ReturnRequested != null) ReturnRequested(this, EventArgs.Empty); } else { discard = true; Close(); } }, this);
             location = Button("打开保存位置", delegate
             {
-                try { Directory.CreateDirectory(Path.GetDirectoryName(store.UserPath)); System.Diagnostics.Process.Start("explorer.exe", "\"" + Path.GetDirectoryName(store.UserPath) + "\""); }
+                try { InlinePages.Show(this,new InlineDirectoryPicker(Path.GetDirectoryName(store.UserPath),store.Root,false)); }
                 catch (Exception e) { SetStatus(e.Message, true); }
             }, this); location.Quiet = true;
             location.Outline = true;
@@ -216,7 +217,7 @@ namespace FlowLaunch
         }
         private void Counts()
         {
-            workflowCard.Detail = Document.Workflows.Count + " 项"; templateCard.Detail = templates.Items.Count + " 项";
+            workflowCard.Detail = templateCard.Detail = "";
             deleteWorkflow.Enabled = addTemplate.Enabled = selectedWorkflow != null; deleteTemplate.Enabled = selectedTemplate != null;
             variableSettings.Enabled = selectedTemplate != null;
             workflowCard.Invalidate(); templateCard.Invalidate();
@@ -272,7 +273,7 @@ namespace FlowLaunch
         }
         protected override void OnFormClosing(FormClosingEventArgs e)
         {
-            if (!CanLeave()) e.Cancel = true;
+            if (!Embedded && !CanLeave()) e.Cancel = true;
             base.OnFormClosing(e);
         }
         internal bool CanLeave(DialogResult? decision = null)

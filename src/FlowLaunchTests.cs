@@ -69,11 +69,11 @@ namespace FlowLaunch {
     foreach(int count in new[]{1,2,3,8,9}) {
      var names=Enumerable.Range(1,count).Select(i=>"工作流"+i).ToArray();
      using(var wheel=new WorkflowWheel(names,sphere)) {
-      Check(wheel.Size==new Size(FlowTheme.P(208),FlowTheme.P(208)),"Expanded wheel stays compact for "+count+" workflows");
-      Check(wheel.HitTest(new Point(FlowTheme.P(104),FlowTheme.P(104)))==-1 && wheel.HitTest(Point.Empty)==-1,"Center and transparent corners never select a workflow");
+      Check(wheel.Size==new Size(FlowTheme.P(140),FlowTheme.P(140)),"Expanded wheel stays compact for "+count+" workflows");
+      Check(wheel.HitTest(new Point(FlowTheme.P(70),FlowTheme.P(70)))==-1 && wheel.HitTest(Point.Empty)==-1,"Center and transparent corners never select a workflow");
       for(int i=0;i<wheel.VisibleCount;i++) {
        double angle=(-90+i*360d/wheel.VisibleCount)*Math.PI/180;
-       var target=new Point((int)Math.Round(wheel.Width*(104+66*Math.Cos(angle))/208d),(int)Math.Round(wheel.Height*(104+66*Math.Sin(angle))/208d));
+       var target=new Point((int)Math.Round(wheel.Width*(70+44*Math.Cos(angle))/140d),(int)Math.Round(wheel.Height*(70+44*Math.Sin(angle))/140d));
        Check(wheel.HitTest(target)==i,"Compact segment remains clickable: "+count+"/"+i);
       }
       if(count==9) {

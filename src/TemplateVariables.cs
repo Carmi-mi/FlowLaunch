@@ -95,7 +95,7 @@ namespace FlowLaunch
             layout.Controls.Add(defaultLabel, 0, 7); layout.Controls.Add(initialFrame, 0, 8); layout.Controls.Add(optional, 0, 9); layout.Controls.Add(error, 0, 10);
             foreach (int height in new[] { 26, 42, 42, 0, 0, 30 }) layout.RowStyles.Add(new RowStyle(SizeType.Absolute, FlowTheme.P(height)));
             layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-            foreach (int height in new[] { 26, 44, 34, 42, 46 }) layout.RowStyles.Add(new RowStyle(SizeType.Absolute, FlowTheme.P(height)));
+            foreach (int height in new[] { 26, 44, 34, 42, 60 }) layout.RowStyles.Add(new RowStyle(SizeType.Absolute, FlowTheme.P(height)));
             string selected = null, selectedGroup = null; bool filling = false; int previousKind = 0;
             var modeDrafts = new Dictionary<string, Dictionary<int, VariableDefinition>>();
             VariableDefinition editing = new VariableDefinition();
@@ -176,7 +176,10 @@ namespace FlowLaunch
                 previousKind = kind.SelectedIndex;
                 filling = true; fillDefinition(); filling = false; error.Text = "";
             };
-            var save = new FlowButton("保存变量设置") { Dock = DockStyle.Fill, Primary = true }; layout.Controls.Add(save, 0, 11);
+            var footer=new FlowLayoutPanel {Dock=DockStyle.Fill,FlowDirection=FlowDirection.RightToLeft,Padding=new Padding(0,4,0,0)};
+            var save=new FlowButton("保存变量设置") {Primary=true,Size=new Size(FlowTheme.P(160),FlowTheme.P(38))};
+            var cancel=new FlowButton("取消") {DialogResult=DialogResult.Cancel,Size=new Size(FlowTheme.P(100),FlowTheme.P(38))};
+            footer.Controls.Add(save);footer.Controls.Add(cancel);layout.Controls.Add(footer,0,11);CancelButton=cancel;
             KeyDown += delegate(object sender, KeyEventArgs e) { if (e.KeyCode == Keys.Escape) { e.SuppressKeyPress = true; Close(); } };
             save.Click += delegate
             {

@@ -18,6 +18,10 @@ internal static class CaptureScreenshots
     private static object Create(string name, params object[] args) { return Activator.CreateInstance(Type(name), Instance, null, args, CultureInfo.InvariantCulture); }
     private static object Call(object target, string name, params object[] args) { return target.GetType().GetMethod(name, Instance).Invoke(target, args); }
     private static object Field(object target, string name) { return target.GetType().GetField(name, Instance).GetValue(target); }
+    private static TextBox FindInput(Control root,string name) {
+        foreach(Control c in root.Controls){var text=c as TextBox;if(text!=null && text.AccessibleName==name)return text;var found=FindInput(c,name);if(found!=null)return found;}
+        return null;
+    }
     private static void Capture(Form window, string path)
     {
         window.Opacity = 0; window.Show(); window.PerformLayout(); Application.DoEvents();
@@ -27,6 +31,11 @@ internal static class CaptureScreenshots
         using (var image = new Bitmap(window.Width, window.Height, PixelFormat.Format32bppArgb))
         {
             window.DrawToBitmap(image, new Rectangle(Point.Empty, image.Size));
+            // DrawToBitmap traverses overlapping siblings in reverse z-order.
+            // Render the frontmost settings control last, using its actual bounds.
+            var settings = Field(window, "settings") as Control;
+            if (settings != null && settings.Visible && window.Controls.GetChildIndex(settings) == 0)
+                settings.DrawToBitmap(image, settings.Bounds);
             image.Save(path, ImageFormat.Png);
             Console.WriteLine(Path.GetFileName(path) + ": " + image.Width + "x" + image.Height);
         }
@@ -70,12 +79,22 @@ internal static class CaptureScreenshots
                 Capture(composer, Path.Combine(output, "02-prompt-editor.png"));
                 Size normal=composer.Size;composer.Size=composer.MinimumSize;
                 Capture(composer,Path.Combine(variants,"prompt-editor-minimum.png"));composer.Size=normal;
+                Call(composer,"EditPreview");Capture(composer,Path.Combine(variants,"04-preview-expanded.png"));Call(composer,"CloseInlinePage",DialogResult.Cancel);
+                ((Button)Field(composer,"clientSettings")).PerformClick();Capture(composer,Path.Combine(variants,"05-client-settings.png"));Call(composer,"CloseInlinePage",DialogResult.Cancel);
+                Call(values["整理要求"].Parent,"ExpandEditor");Capture(composer,Path.Combine(variants,"06-parameter-expanded.png"));Call(composer,"CloseInlinePage",DialogResult.Cancel);
+                Call(composer,"ToggleSettings");
+                var settings=(Control)Field(composer,"settings");Console.WriteLine("Sidebar settings: "+settings.Bounds+" visible="+settings.Visible+" z="+composer.Controls.GetChildIndex(settings));
+                Capture(composer,Path.Combine(variants,"07-sidebar-settings.png"));Call(composer,"ToggleSettings");
                 IntPtr originalWindow = composer.Handle;
                 Call(composer, "ManageLibrary");
                 var manager = (Form)Field(composer, "managementView");
                 if (manager == null || manager.TopLevel || composer.Handle != originalWindow || ((TextBox)Field(manager, "directory")).Text != "")
                     throw new Exception("Screenshot must show same-window management and an optional empty working directory.");
                 Capture(composer, Path.Combine(output, "03-template-manager.png"));
+                ((Button)Field(manager,"variableSettings")).PerformClick();Capture(composer,Path.Combine(variants,"08-variable-settings.png"));
+                var variablePage=(Form)composer.GetType().GetProperty("ActiveInlinePage",Instance).GetValue(composer,null);
+                var options=FindInput(variablePage,"可选值");if(options!=null){Call(options.Parent,"ExpandEditor");Capture(composer,Path.Combine(variants,"09-nested-options.png"));Call(composer,"CloseInlinePage",DialogResult.Cancel);}
+                Call(composer,"CloseInlinePage",DialogResult.Cancel);
                 composer.Size=composer.MinimumSize;Capture(composer,Path.Combine(variants,"template-manager-minimum.png"));
             }
             Console.WriteLine("PASS: captured actual packaged UI with generic examples and isolated files; no desktop capture or prompt delivery.");

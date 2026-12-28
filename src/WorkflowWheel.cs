@@ -11,8 +11,8 @@ namespace FlowLaunch
 {
     internal sealed class WorkflowWheel : Form
     {
-        internal const int Diameter = 208, Center = 104, OuterRadius = 98, InnerRadius = 26;
-        internal const float LabelRadius = 66;
+        internal const int Diameter = 140, Center = 70, OuterRadius = 66, InnerRadius = 18;
+        internal const float LabelRadius = 44;
         private const int PageSize = 8;
         internal event Action<string> Selected;
         internal event EventHandler OpenRequested;
@@ -86,7 +86,7 @@ namespace FlowLaunch
                 g.SmoothingMode = SmoothingMode.AntiAlias; g.PixelOffsetMode = PixelOffsetMode.HighQuality;
                 g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
                 RectangleF outer = new RectangleF(Center-OuterRadius, Center-OuterRadius, OuterRadius*2, OuterRadius*2);
-                using (SolidBrush shadow = new SolidBrush(Color.FromArgb(16, 23, 43, 58))) g.FillEllipse(shadow, 4, 6, 200, 200);
+                using (SolidBrush shadow = new SolidBrush(Color.FromArgb(16, 23, 43, 58))) g.FillEllipse(shadow, 3, 5, 134, 134);
                 for (int i = 0; i < VisibleCount; i++)
                 {
                     using (GraphicsPath path = Sector(i, VisibleCount))
@@ -115,18 +115,19 @@ namespace FlowLaunch
                 {
                     double angle = (-90 + i * 360f / VisibleCount) * Math.PI / 180;
                     float x = Center + (float)Math.Cos(angle) * LabelRadius, y = Center + (float)Math.Sin(angle) * LabelRadius;
-                    float tangent = VisibleCount <= 2 ? 88 : 2 * LabelRadius * (float)Math.Sin(Math.PI / VisibleCount) - 4;
-                    float width = Math.Min(80, Math.Min(tangent, 2 * (OuterRadius - Math.Abs(x - Center)) - 10));
+                    float tangent = VisibleCount <= 2 ? 68 : 2 * LabelRadius * (float)Math.Sin(Math.PI / VisibleCount) - 4;
+                    float width = Math.Min(68, Math.Min(tangent, 2 * (OuterRadius - Math.Abs(x - Center)) - 10));
                     string name = groups[page * PageSize + i];
+                    bool compactChinese = VisibleCount > 4 && name.Length >= 5 && name.Length <= 6 && name.All(c => c >= '\u4e00' && c <= '\u9fff');
                     if (VisibleCount > 4 && name.Length >= 4 && name.Length <= 6 && name.All(c => c >= '\u4e00' && c <= '\u9fff'))
                         name = name.Insert((name.Length + 1) / 2, "\n");
-                    float size = 12;
+                    float size = compactChinese ? 8f : VisibleCount > 4 ? 9f : 11;
                     using (Font font = new Font("Microsoft YaHei UI", size, FontStyle.Regular, GraphicsUnit.Pixel))
                     using (SolidBrush ink = new SolidBrush(i == hover ? FlowTheme.GoldLight : FlowTheme.Ink))
                     using (StringFormat format = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center, Trimming = StringTrimming.EllipsisCharacter, FormatFlags = StringFormatFlags.LineLimit })
                         g.DrawString(name, font, ink, new RectangleF(x - width / 2, y - 16, width, 32), format);
                 }
-                float diameter = FlowTheme.CrestDiameter;
+                float diameter = 28;
                 FlowTheme.Crest(g, crest, new RectangleF(Center - diameter / 2, Center - diameter / 2, diameter, diameter));
             }
             return bitmap;
