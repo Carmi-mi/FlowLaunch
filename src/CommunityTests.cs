@@ -64,7 +64,7 @@ namespace FlowLaunch
                 Check(package.GetType("FlowLaunch." + type) == null, "Full-edition type is absent: " + type);
             Check(package.GetType("FlowLaunch.PromptToolProgram") != null && package.GetType("FlowLaunch.CommunityProgram") == null, "FlowLaunch entry point contains no edition label");
             Check(!package.GetReferencedAssemblies().Any(a => a.Name.IndexOf("WebView", StringComparison.OrdinalIgnoreCase) >= 0), "Community binary has no WebView dependency");
-            Check(package.GetManifestResourceNames().SequenceEqual(new[] { "FlowMark.png" }), "Only retained crest artwork is embedded");
+            Check(package.GetManifestResourceNames().OrderBy(name=>name).SequenceEqual(new[] { "FlowLaunch.ico", "FlowMark.png" }), "Only the shared brand artwork and multi-size application icon are embedded");
             Check(package.GetType("FlowLaunch.ClientDelivery") != null && package.GetType("FlowLaunch.ClientSettingsDialog") != null,"Shipped binary includes client delivery and settings");
             Check(ClientProfileStore.Defaults().Select(p=>p.id).SequenceEqual(new[]{"antigravity_app","codex_desktop","zcode_desktop"}),"Public defaults expose the three verified clients");
             var store = new WorkflowStore(Path.Combine(root, "projection", "workflows.json"), Path.Combine(Path.GetDirectoryName(exe), "workflows.json"), Path.GetDirectoryName(exe));

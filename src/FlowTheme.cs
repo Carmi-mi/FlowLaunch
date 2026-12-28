@@ -69,6 +69,14 @@ namespace FlowLaunch
             path.AddArc(rect.X, rect.Bottom - d, d, d, 90, 90);
             path.CloseFigure(); return path;
         }
+        internal static Icon LoadIcon()
+        {
+            using (Stream stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("FlowLaunch.ico"))
+            {
+                if (stream == null) throw new FileNotFoundException("缺少 FlowLaunch 图标资源 FlowLaunch.ico。");
+                return new Icon(stream, SystemInformation.IconSize);
+            }
+        }
         internal static Image LoadCrest()
         {
             using (Stream stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("FlowMark.png"))

@@ -18,6 +18,7 @@ $brandCompiler=Join-Path $env:WINDIR 'Microsoft.NET/Framework64/v4.0.30319/csc.e
 if($LASTEXITCODE -ne 0){throw 'Brand artwork compiler failed'}
 & (Join-Path $output 'brand-assets.exe') (Join-Path $sourceRoot 'assets') $iconPath
 if($LASTEXITCODE -ne 0){throw 'Brand artwork generation failed'}
+Copy-Item -LiteralPath $iconPath -Destination (Join-Path $sourceRoot 'assets/flowlaunch.ico') -Force
 $crest = Join-Path $sourceRoot 'assets/flow-mark.png'
 
 $compiler = Join-Path $env:WINDIR 'Microsoft.NET/Framework64/v4.0.30319/csc.exe'
@@ -25,7 +26,7 @@ if (-not (Test-Path -LiteralPath $compiler)) { throw 'Build requires Windows x64
 $wpf = Join-Path $env:WINDIR 'Microsoft.NET/Framework64/v4.0.30319/WPF'
 $sources = @('CommunityProgram.cs','Program.cs','FlowProfile.cs','SphereGesture.cs','PromptWorkflows.cs','WorkflowStore.cs','WorkflowManager.cs','WorkflowApi.cs','TemplateVariables.cs','SharedVariables.cs','FillingPresets.cs','FlowTheme.cs','WorkflowWheel.cs','PromptComposer.cs','InlinePages.cs','NativeAgentDelivery.cs','ClientDelivery.cs') | ForEach-Object { Join-Path $sourceRoot $_ }
 $exePath = Join-Path $packageRoot 'FlowLaunch.exe'
-$arguments = @('/nologo','/codepage:65001','/target:winexe','/platform:x64','/optimize+','/define:FLOWLAUNCH_COMMUNITY','/main:FlowLaunch.PromptToolProgram',('/win32icon:'+$iconPath),'/r:System.dll','/r:System.Core.dll','/r:System.Drawing.dll','/r:System.Windows.Forms.dll','/r:System.Net.Http.dll','/r:System.Web.Extensions.dll',"/r:$wpf/UIAutomationClient.dll","/r:$wpf/UIAutomationTypes.dll","/r:$wpf/WindowsBase.dll",('/resource:'+$crest+',FlowMark.png'),('/out:'+$exePath))
+$arguments = @('/nologo','/codepage:65001','/target:winexe','/platform:x64','/optimize+','/define:FLOWLAUNCH_COMMUNITY','/main:FlowLaunch.PromptToolProgram',('/win32icon:'+$iconPath),'/r:System.dll','/r:System.Core.dll','/r:System.Drawing.dll','/r:System.Windows.Forms.dll','/r:System.Net.Http.dll','/r:System.Web.Extensions.dll',"/r:$wpf/UIAutomationClient.dll","/r:$wpf/UIAutomationTypes.dll","/r:$wpf/WindowsBase.dll",('/resource:'+$crest+',FlowMark.png'),('/resource:'+$iconPath+',FlowLaunch.ico'),('/out:'+$exePath))
 & $compiler @arguments @sources
 if ($LASTEXITCODE -ne 0) { throw 'FlowLaunch build failed.' }
 foreach ($name in @('workflows.json','flowlaunch.ps1','README.md','API.md')) {

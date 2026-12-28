@@ -73,13 +73,14 @@ $env:FLOWLAUNCH_PROMPTS_DATA_DIR = Join-Path $output 'test-profile'
 $compiler = Join-Path $env:WINDIR 'Microsoft.NET/Framework64/v4.0.30319/csc.exe'
 $wpf = Join-Path $env:WINDIR 'Microsoft.NET/Framework64/v4.0.30319/WPF'
 $sources = @('CommunityProgram.cs','Program.cs','FlowProfile.cs','SphereGesture.cs','PromptWorkflows.cs','WorkflowStore.cs','WorkflowManager.cs','WorkflowApi.cs','TemplateVariables.cs','SharedVariables.cs','FillingPresets.cs','FlowTheme.cs','WorkflowWheel.cs','PromptComposer.cs','InlinePages.cs','NativeAgentDelivery.cs','ClientDelivery.cs') | ForEach-Object { Join-Path $PSScriptRoot $_ }
-$arguments = @('/nologo','/codepage:65001','/target:exe','/platform:x64','/define:FLOWLAUNCH_COMMUNITY','/r:System.dll','/r:System.Core.dll','/r:System.Drawing.dll','/r:System.Windows.Forms.dll','/r:System.Net.Http.dll','/r:System.Web.Extensions.dll',"/r:$wpf/UIAutomationClient.dll","/r:$wpf/UIAutomationTypes.dll","/r:$wpf/WindowsBase.dll",('/resource:'+(Join-Path $PSScriptRoot 'assets/flow-mark.png')+',FlowMark.png'))
+$arguments = @('/nologo','/codepage:65001','/target:exe','/platform:x64','/define:FLOWLAUNCH_COMMUNITY','/r:System.dll','/r:System.Core.dll','/r:System.Drawing.dll','/r:System.Windows.Forms.dll','/r:System.Net.Http.dll','/r:System.Web.Extensions.dll',"/r:$wpf/UIAutomationClient.dll","/r:$wpf/UIAutomationTypes.dll","/r:$wpf/WindowsBase.dll",('/resource:'+(Join-Path $PSScriptRoot 'assets/flow-mark.png')+',FlowMark.png'),('/resource:'+(Join-Path $PSScriptRoot 'assets/flowlaunch.ico')+',FlowLaunch.ico'))
 try {
-    foreach ($test in @('CommunityTests','FlowLaunchTests','ClientDeliveryTests','WorkflowStoreTests','FillingPresetTests','SharedVariableTests','OptionalPreviewTests','SingleWindowTests','VariableEditorTests','InlineManagementTests','UiConsistencyTests','ScrollSurfaceTests','FieldLayoutTests','TerminalThemeTests')) {
+    foreach ($test in @('CommunityTests','TaskbarIconTests','FlowLaunchTests','ClientDeliveryTests','WorkflowStoreTests','FillingPresetTests','SharedVariableTests','OptionalPreviewTests','SingleWindowTests','VariableEditorTests','InlineManagementTests','UiConsistencyTests','ScrollSurfaceTests','FieldLayoutTests','TerminalThemeTests')) {
         $testExe = Join-Path $output ($test+'.exe')
         & $compiler @arguments ("/main:FlowLaunch."+$test) ("/out:"+$testExe) @sources (Join-Path $PSScriptRoot ($test+'.cs'))
         if ($LASTEXITCODE -ne 0) { throw "Community test build failed: $test" }
         if ($test -eq 'CommunityTests') { & $testExe (Join-Path $packageRoot 'FlowLaunch.exe') $output }
+        elseif ($test -eq 'TaskbarIconTests') { & $testExe $output (Join-Path $packageRoot 'FlowLaunch.exe') }
         else { & $testExe $output }
         if ($LASTEXITCODE -ne 0) { throw "Community tests failed: $test" }
     }

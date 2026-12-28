@@ -51,6 +51,7 @@ namespace FlowLaunch
         private readonly Dictionary<PromptTemplate, Dictionary<string, string>> drafts = new Dictionary<PromptTemplate, Dictionary<string, string>>();
         private readonly Dictionary<PromptTemplate, string> previews = new Dictionary<PromptTemplate, string>();
         private readonly Image crest;
+        private readonly Icon windowIcon;
         private string group;
         private readonly string clipboard;
         private readonly WorkflowStore workflowStore;
@@ -80,6 +81,7 @@ namespace FlowLaunch
             this.presetStore = presetStore;
             projectPath = directory ?? templates.Select(t => t.ProjectPath).FirstOrDefault(p => !string.IsNullOrWhiteSpace(p)) ?? group;
             crest = FlowTheme.LoadCrest();
+            windowIcon = FlowTheme.LoadIcon(); Icon = windowIcon;
             try { clipboard = Clipboard.ContainsText() ? Clipboard.GetText() : ""; } catch (ExternalException) { clipboard = ""; }
             Text = "FlowLaunch · 启流 · " + group; AccessibleName = Text;
             AutoScaleMode = AutoScaleMode.None; FormBorderStyle = FormBorderStyle.None;
@@ -886,7 +888,7 @@ namespace FlowLaunch
         {
             if(disposing && !disposingComposer) {
                 disposingComposer=true;
-                try {base.Dispose(true);}finally{tips.Dispose();crest.Dispose();}
+                try {base.Dispose(true);}finally{tips.Dispose();crest.Dispose();windowIcon.Dispose();}
             } else base.Dispose(disposing);
         }
     }

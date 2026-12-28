@@ -10,14 +10,14 @@ using System.Windows.Forms;
 [assembly: AssemblyTitle("FlowLaunch · 启流")]
 [assembly: AssemblyProduct("FlowLaunch · 启流")]
 [assembly: AssemblyDescription("Desktop AI workflow launcher")]
-[assembly: AssemblyVersion("2.1.0.0")]
-[assembly: AssemblyFileVersion("2.1.0.0")]
+[assembly: AssemblyVersion("2.1.1.0")]
+[assembly: AssemblyFileVersion("2.1.1.0")]
 
 namespace FlowLaunch
 {
     internal static class PromptToolProgram
     {
-        internal const string Version = "2.1.0";
+        internal const string Version = "2.1.1";
         internal const string MutexName = @"Local\FlowLaunch.Prompts.Singleton.v1";
         internal const string OpenEventName = @"Local\FlowLaunch.Prompts.Open.v1";
         internal const string ManageEventName = @"Local\FlowLaunch.Prompts.Manage.v1";
@@ -74,7 +74,7 @@ namespace FlowLaunch
         internal PromptToolContext(bool manage, bool open)
         {
             Directory.CreateDirectory(FlowProfile.DataDirectory);
-            icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath) ?? (Icon)SystemIcons.Application.Clone();
+            icon = FlowTheme.LoadIcon();
             sphere = new DockSphere(FlowTheme.LoadCrest(), Path.Combine(FlowProfile.DataDirectory, "position.txt"));
             sphere.Text = "FlowLaunch · 启流悬浮球"; sphere.Icon = icon;
             sphere.OpenRequested += delegate { OpenPrompts(); };
