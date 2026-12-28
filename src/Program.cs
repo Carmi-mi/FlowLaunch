@@ -18,12 +18,12 @@ namespace FlowLaunch
 {
     internal sealed class DockSphere : Form
     {
-        private readonly Image fusionCrest;
+        private readonly Image brandMark;
         private readonly string positionFile;
         private readonly ToolTip toolTip;
 
-        private const int Pad = 8;
-        private const int BodySize = FlowTheme.CrestDiameter;
+        private static readonly int Pad = FlowTheme.P(4);
+        private static readonly int BodySize = FlowTheme.P(FlowTheme.CrestDiameter);
 
         private Point startLocation;
         private readonly SphereGesture gesture = new SphereGesture();
@@ -34,37 +34,11 @@ namespace FlowLaunch
         internal event EventHandler OpenRequested;
         internal event EventHandler WorkflowsRequested;
 
-        [StructLayout(LayoutKind.Sequential)]
-        private struct POINT { public int x, y; }
-        [StructLayout(LayoutKind.Sequential)]
-        private struct SIZE { public int cx, cy; }
-        [StructLayout(LayoutKind.Sequential, Pack = 1)]
-        private struct BLENDFUNCTION
-        {
-            public byte BlendOp, BlendFlags, SourceConstantAlpha, AlphaFormat;
-        }
-
-        [DllImport("user32.dll", SetLastError = true)]
-        private static extern bool UpdateLayeredWindow(
-            IntPtr hwnd, IntPtr hdcDst, ref POINT pptDst, ref SIZE psize,
-            IntPtr hdcSrc, ref POINT pptSrc, int crKey, ref BLENDFUNCTION pblend, int dwFlags);
-        [DllImport("user32.dll", SetLastError = true)]
-        private static extern IntPtr GetDC(IntPtr hWnd);
-        [DllImport("user32.dll")]
-        private static extern int ReleaseDC(IntPtr hWnd, IntPtr hDC);
-        [DllImport("gdi32.dll", SetLastError = true)]
-        private static extern IntPtr CreateCompatibleDC(IntPtr hDC);
-        [DllImport("gdi32.dll", SetLastError = true)]
-        private static extern bool DeleteDC(IntPtr hdc);
-        [DllImport("gdi32.dll")]
-        private static extern IntPtr SelectObject(IntPtr hDC, IntPtr hObject);
-        [DllImport("gdi32.dll", SetLastError = true)]
-        private static extern bool DeleteObject(IntPtr hObject);
         [DllImport("user32.dll")] private static extern int GetMessageTime();
 
-        internal DockSphere(Image fusionCrest, string positionFile)
+        internal DockSphere(Image brandMark, string positionFile)
         {
-            this.fusionCrest = fusionCrest;
+            this.brandMark = brandMark;
             this.positionFile = positionFile;
             holdTimer = new System.Windows.Forms.Timer { Interval = SphereGesture.HoldMilliseconds };
             holdTimer.Tick += delegate
@@ -126,85 +100,30 @@ namespace FlowLaunch
         }
 
 
+        internal Bitmap RenderFrame()
+        {
+            if (IsDisposed) throw new ObjectDisposedException("DockSphere");
+            var image = new Bitmap(Width, Height, System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
+            using (var g = Graphics.FromImage(image))
+            {
+                g.Clear(Color.Transparent); g.SmoothingMode = SmoothingMode.AntiAlias;
+                g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+                var tile = new RectangleF(Pad, Pad, BodySize, BodySize);
+                for (int i = 3; i >= 1; i--)
+                    using (var path = FlowTheme.Round(new RectangleF(Pad-i+1, Pad-i+2, BodySize+i*2-2, BodySize+i*2-2), BodySize*.24f))
+                    using (var shadow = new SolidBrush(Color.FromArgb(hovering ? 14 : 8, 23, 43, 58)))
+                        g.FillPath(shadow, path);
+                if (hovering) tile.Inflate(FlowTheme.P(1), FlowTheme.P(1));
+                g.DrawImage(brandMark, tile);
+            }
+            return image;
+        }
+
         private void UpdateSurface()
         {
             if (IsDisposed || !IsHandleCreated) return;
-            using (Bitmap bmp = new Bitmap(Width, Height, System.Drawing.Imaging.PixelFormat.Format32bppPArgb))
-            using (Graphics g = Graphics.FromImage(bmp))
-            {
-                g.SmoothingMode = SmoothingMode.AntiAlias;
-                g.InterpolationMode = InterpolationMode.HighQualityBicubic;
-                g.PixelOffsetMode = PixelOffsetMode.HighQuality;
-                g.Clear(Color.Transparent);
-
-                // Soft ambient drop shadow
-                for (int i = 5; i >= 1; i--)
-                {
-                    using (SolidBrush sb = new SolidBrush(Color.FromArgb(14, 10, 14, 22)))
-                    {
-                        g.FillEllipse(sb, Pad - i + 1f, Pad - i + 2.5f, BodySize + (i - 1) * 2f, BodySize + (i - 1) * 2f);
-                    }
-                }
-
-                RectangleF sphereRect = new RectangleF(Pad, Pad, BodySize, BodySize);
-
-                // Hover outer fusion halo (ember amber -> quench teal)
-                if (hovering)
-                {
-                    using (LinearGradientBrush haloBrush = new LinearGradientBrush(
-                        sphereRect,
-                        Color.FromArgb(220,233,129,57),
-                        Color.FromArgb(220,22,140,152),
-                        45f))
-                    using (Pen haloPen = new Pen(haloBrush, 3.2f))
-                    {
-                        g.DrawEllipse(haloPen, sphereRect.X - 2f, sphereRect.Y - 2f, sphereRect.Width + 4f, sphereRect.Height + 4f);
-                    }
-                }
-
-                // Draw crisp fused emblem inside circular clip
-                using (GraphicsPath clipPath = new GraphicsPath())
-                {
-                    clipPath.AddEllipse(sphereRect);
-                    g.SetClip(clipPath);
-                    g.DrawImage(fusionCrest, sphereRect);
-                    g.ResetClip();
-                }
-
-                // Subtle brass specular rim
-                using (Pen rimPen = new Pen(Color.FromArgb(hovering ? 255 : 210,22,140,152), 1.4f))
-                {
-                    g.DrawEllipse(rimPen, sphereRect);
-                }
-
-                IntPtr screenDc = GetDC(IntPtr.Zero);
-                IntPtr memDc = CreateCompatibleDC(screenDc);
-                IntPtr hBitmap = IntPtr.Zero;
-                IntPtr oldBitmap = IntPtr.Zero;
-                try
-                {
-                    hBitmap = bmp.GetHbitmap(Color.FromArgb(0));
-                    oldBitmap = SelectObject(memDc, hBitmap);
-                    SIZE size = new SIZE { cx = bmp.Width, cy = bmp.Height };
-                    POINT topPos = new POINT { x = Left, y = Top };
-                    POINT srcPos = new POINT { x = 0, y = 0 };
-                    BLENDFUNCTION blend = new BLENDFUNCTION
-                    {
-                        BlendOp = 0,
-                        BlendFlags = 0,
-                        SourceConstantAlpha = 255,
-                        AlphaFormat = 1
-                    };
-                    UpdateLayeredWindow(Handle, screenDc, ref topPos, ref size, memDc, ref srcPos, 0, ref blend, 2);
-                }
-                finally
-                {
-                    if (oldBitmap != IntPtr.Zero) SelectObject(memDc, oldBitmap);
-                    if (hBitmap != IntPtr.Zero) DeleteObject(hBitmap);
-                    DeleteDC(memDc);
-                    ReleaseDC(IntPtr.Zero, screenDc);
-                }
-            }
+            using (var image = RenderFrame()) LayeredFrame.Present(this, image);
         }
 
         protected override void OnMouseDown(MouseEventArgs e)
@@ -302,7 +221,7 @@ namespace FlowLaunch
             {
                 toolTip.Dispose();
                 holdTimer.Dispose();
-                fusionCrest.Dispose();
+                brandMark.Dispose();
             }
             base.Dispose(disposing);
         }

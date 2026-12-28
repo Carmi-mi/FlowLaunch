@@ -45,10 +45,15 @@ internal static class CaptureScreenshots
             var writing = (IList)Activator.CreateInstance(typeof(System.Collections.Generic.List<>).MakeGenericType(Type("PromptTemplate")));
             foreach (object template in (IEnumerable)Call(store, "Templates", workflows))
                 if (Array.IndexOf((string[])Field(template, "Tags"), "WRITING") >= 0) writing.Add(template);
-            using (var sphere = new Form { Bounds = new Rectangle(300, 300, 88, 88) })
+            string variants=Path.Combine(output,"variants");Directory.CreateDirectory(variants);
+            var mark=Type("FlowTheme").GetMethod("LoadCrest",BindingFlags.Static|BindingFlags.NonPublic).Invoke(null,null);
+            using (var sphere = (Form)Create("DockSphere", mark, Path.Combine(fixture,"sphere-position.txt")))
             using (var wheel = (Form)Create("WorkflowWheel", new[] { "WRITING", "CODING" }, sphere))
             using (var frame = (Bitmap)Call(wheel, "RenderFrame"))
             {
+                using(var floating=(Bitmap)Call(sphere,"RenderFrame"))floating.Save(Path.Combine(variants,"00-floating-launcher.png"),ImageFormat.Png);
+                using(var eight=(Form)Create("WorkflowWheel",new[]{"数据集研究","Alpha 优化","结果复核","接力续跑","代码任务","内容整理","日常写作","资料归档"},sphere))
+                using(var eightFrame=(Bitmap)Call(eight,"RenderFrame"))eightFrame.Save(Path.Combine(variants,"workflow-wheel-eight.png"),ImageFormat.Png);
                 frame.Save(Path.Combine(output, "01-workflow-wheel.png"), ImageFormat.Png);
                 Console.WriteLine("01-workflow-wheel.png: " + frame.Width + "x" + frame.Height);
             }
@@ -64,7 +69,6 @@ internal static class CaptureScreenshots
                 ((Label)Field(composer, "status")).Text = "";
                 Capture(composer, Path.Combine(output, "02-prompt-editor.png"));
                 Size normal=composer.Size;composer.Size=composer.MinimumSize;
-                string variants=Path.Combine(output,"variants");Directory.CreateDirectory(variants);
                 Capture(composer,Path.Combine(variants,"prompt-editor-minimum.png"));composer.Size=normal;
                 IntPtr originalWindow = composer.Handle;
                 Call(composer, "ManageLibrary");

@@ -11,8 +11,8 @@ namespace FlowLaunch
 {
     internal sealed class WorkflowWheel : Form
     {
-        internal const int Diameter = 280, Center = 140, OuterRadius = 136, InnerRadius = 38;
-        internal const float LabelRadius = 94;
+        internal const int Diameter = 208, Center = 104, OuterRadius = 98, InnerRadius = 26;
+        internal const float LabelRadius = 66;
         private const int PageSize = 8;
         internal event Action<string> Selected;
         internal event EventHandler OpenRequested;
@@ -41,7 +41,7 @@ namespace FlowLaunch
             AutoScaleMode = AutoScaleMode.None;
             FormBorderStyle = FormBorderStyle.None; ShowInTaskbar = false; TopMost = true;
             StartPosition = FormStartPosition.Manual; KeyPreview = true;
-            ClientSize = new Size(Diameter, Diameter);
+            ClientSize = new Size(FlowTheme.P(Diameter), FlowTheme.P(Diameter));
             Rectangle area = Screen.FromControl(sphere).WorkingArea;
             int x = sphere.Left + sphere.Width / 2, y = sphere.Top + sphere.Height / 2;
             x = Math.Max(area.Left + Width / 2, Math.Min(area.Right - Width / 2, x));
@@ -71,7 +71,7 @@ namespace FlowLaunch
         }
         internal int HitTest(Point point)
         {
-            PointF logical = new PointF(point.X, point.Y);
+            PointF logical = new PointF(point.X * Diameter / (float)Width, point.Y * Diameter / (float)Height);
             for (int i = 0; i < VisibleCount; i++) using (GraphicsPath path = Sector(i, VisibleCount)) if (path.IsVisible(logical)) return i;
             return -1;
         }
@@ -82,14 +82,15 @@ namespace FlowLaunch
             using (Graphics g = Graphics.FromImage(bitmap))
             {
                 g.Clear(Color.Transparent);
+                g.ScaleTransform(Width / (float)Diameter, Height / (float)Diameter);
                 g.SmoothingMode = SmoothingMode.AntiAlias; g.PixelOffsetMode = PixelOffsetMode.HighQuality;
                 g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
-                RectangleF outer = new RectangleF(4, 4, 272, 272);
-                using (SolidBrush shadow = new SolidBrush(Color.FromArgb(35, 0, 0, 0))) g.FillEllipse(shadow, 2, 4, 276, 276);
+                RectangleF outer = new RectangleF(Center-OuterRadius, Center-OuterRadius, OuterRadius*2, OuterRadius*2);
+                using (SolidBrush shadow = new SolidBrush(Color.FromArgb(16, 23, 43, 58))) g.FillEllipse(shadow, 4, 6, 200, 200);
                 for (int i = 0; i < VisibleCount; i++)
                 {
                     using (GraphicsPath path = Sector(i, VisibleCount))
-                    using (LinearGradientBrush fill = new LinearGradientBrush(outer, i == hover ? FlowTheme.Hover : FlowTheme.Panel, i == hover ? FlowTheme.Hover : FlowTheme.Background, 35f)) g.FillPath(fill, path);
+                    using (var fill = new SolidBrush(i == hover ? FlowTheme.Hover : FlowTheme.Panel)) g.FillPath(fill, path);
                 }
                 using (Pen line = new Pen(FlowTheme.Border, .8f))
                 {
@@ -100,8 +101,13 @@ namespace FlowLaunch
                             g.DrawLine(line, Center + (float)Math.Cos(angle) * InnerRadius, Center + (float)Math.Sin(angle) * InnerRadius, Center + (float)Math.Cos(angle) * OuterRadius, Center + (float)Math.Sin(angle) * OuterRadius);
                         }
                 }
-                using (LinearGradientBrush rim = new LinearGradientBrush(outer, FlowTheme.Teal, FlowTheme.Primary, 60f))
-                using (Pen edge = new Pen(rim, 1.3f)) { g.DrawEllipse(edge, outer); g.DrawEllipse(edge, Center - InnerRadius, Center - InnerRadius, InnerRadius * 2, InnerRadius * 2); }
+                using (var centerFill = new SolidBrush(FlowTheme.Panel))
+                    g.FillEllipse(centerFill, Center-InnerRadius, Center-InnerRadius, InnerRadius*2, InnerRadius*2);
+                using (var edge = new Pen(FlowTheme.Border, 1f))
+                {
+                    g.DrawEllipse(edge, outer);
+                    g.DrawEllipse(edge, Center-InnerRadius, Center-InnerRadius, InnerRadius*2, InnerRadius*2);
+                }
                 if (hover >= 0)
                     using (GraphicsPath path = Sector(hover, VisibleCount))
                     using (Pen light = new Pen(FlowTheme.Teal, 1.2f)) g.DrawPath(light, path);
@@ -109,20 +115,16 @@ namespace FlowLaunch
                 {
                     double angle = (-90 + i * 360f / VisibleCount) * Math.PI / 180;
                     float x = Center + (float)Math.Cos(angle) * LabelRadius, y = Center + (float)Math.Sin(angle) * LabelRadius;
-                    float tangent = VisibleCount <= 2 ? 110 : 2 * LabelRadius * (float)Math.Sin(Math.PI / VisibleCount) - 10;
-                    float width = Math.Min(92, Math.Min(tangent, 2 * (OuterRadius - Math.Abs(x - Center)) - 10));
+                    float tangent = VisibleCount <= 2 ? 88 : 2 * LabelRadius * (float)Math.Sin(Math.PI / VisibleCount) - 4;
+                    float width = Math.Min(80, Math.Min(tangent, 2 * (OuterRadius - Math.Abs(x - Center)) - 10));
                     string name = groups[page * PageSize + i];
-                    float size = 13;
-                    while (size > 10)
-                    {
-                        using (Font measure = new Font("Segoe UI", size, FontStyle.Bold, GraphicsUnit.Pixel))
-                            if (g.MeasureString(name, measure).Width <= width) break;
-                        size -= .5f;
-                    }
-                    using (Font font = new Font("Segoe UI", size, FontStyle.Bold, GraphicsUnit.Pixel))
-                    using (SolidBrush ink = new SolidBrush(FlowTheme.GoldLight))
-                    using (StringFormat format = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center, Trimming = StringTrimming.EllipsisCharacter, FormatFlags = StringFormatFlags.NoWrap })
-                        g.DrawString(name, font, ink, new RectangleF(x - width / 2, y - 12, width, 24), format);
+                    if (VisibleCount > 4 && name.Length >= 4 && name.Length <= 6 && name.All(c => c >= '\u4e00' && c <= '\u9fff'))
+                        name = name.Insert((name.Length + 1) / 2, "\n");
+                    float size = 12;
+                    using (Font font = new Font("Microsoft YaHei UI", size, FontStyle.Regular, GraphicsUnit.Pixel))
+                    using (SolidBrush ink = new SolidBrush(i == hover ? FlowTheme.GoldLight : FlowTheme.Ink))
+                    using (StringFormat format = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center, Trimming = StringTrimming.EllipsisCharacter, FormatFlags = StringFormatFlags.LineLimit })
+                        g.DrawString(name, font, ink, new RectangleF(x - width / 2, y - 16, width, 32), format);
                 }
                 float diameter = FlowTheme.CrestDiameter;
                 FlowTheme.Crest(g, crest, new RectangleF(Center - diameter / 2, Center - diameter / 2, diameter, diameter));
@@ -154,7 +156,7 @@ namespace FlowLaunch
             {
                 pressed = false;
                 int index = HitTest(e.Location);
-                int dx = e.X - Center, dy = e.Y - Center;
+                float dx = e.X * Diameter / (float)Width - Center, dy = e.Y * Diameter / (float)Height - Center;
                 if (index >= 0) Choose(index);
                 else if (dx * dx + dy * dy <= InnerRadius * InnerRadius)
                 {

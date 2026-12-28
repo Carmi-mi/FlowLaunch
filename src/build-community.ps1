@@ -11,33 +11,14 @@ New-Item -ItemType Directory -Path $output, $packageRoot -Force | Out-Null
 $unexpected = @(Get-ChildItem -LiteralPath $packageRoot -Force | Where-Object { $_.PSIsContainer -or $_.Name -notin $fileNames })
 if ($unexpected.Count -gt 0) { throw 'Unexpected files in the release directory. Use an empty output directory to avoid packaging personal data.' }
 
-# Generate original FlowLaunch doorway/launch artwork without modifying reference imagery.
+# Generate the editable vector mark and dedicated Windows icon sizes.
+$iconPath = Join-Path $output 'flowlaunch-build.ico'
 $brandCompiler=Join-Path $env:WINDIR 'Microsoft.NET/Framework64/v4.0.30319/csc.exe'
 & $brandCompiler /nologo /target:exe /r:System.Drawing.dll ('/out:'+(Join-Path $output 'brand-assets.exe')) (Join-Path $sourceRoot 'GenerateBrandAssets.cs')
 if($LASTEXITCODE -ne 0){throw 'Brand artwork compiler failed'}
-& (Join-Path $output 'brand-assets.exe') (Join-Path $sourceRoot 'assets')
+& (Join-Path $output 'brand-assets.exe') (Join-Path $sourceRoot 'assets') $iconPath
 if($LASTEXITCODE -ne 0){throw 'Brand artwork generation failed'}
-# Build the FlowLaunch application icon from its shared artwork.
-Add-Type -AssemblyName System.Drawing
 $crest = Join-Path $sourceRoot 'assets/flow-mark.png'
-$iconPath = Join-Path $output 'flowlaunch-build.ico'
-$image = [Drawing.Image]::FromFile($crest)
-$bitmap = New-Object Drawing.Bitmap 256,256
-$graphics = [Drawing.Graphics]::FromImage($bitmap)
-$png = New-Object IO.MemoryStream
-try {
-    $graphics.InterpolationMode = [Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
-    $graphics.DrawImage($image,0,0,256,256)
-    $bitmap.Save($png,[Drawing.Imaging.ImageFormat]::Png)
-    $bytes = $png.ToArray()
-    $stream = [IO.File]::Create($iconPath)
-    $writer = New-Object IO.BinaryWriter $stream
-    try {
-        $writer.Write([uint16]0); $writer.Write([uint16]1); $writer.Write([uint16]1)
-        $writer.Write([byte]0); $writer.Write([byte]0); $writer.Write([byte]0); $writer.Write([byte]0)
-        $writer.Write([uint16]1); $writer.Write([uint16]32); $writer.Write([uint32]$bytes.Length); $writer.Write([uint32]22); $writer.Write($bytes)
-    } finally { $writer.Dispose(); $stream.Dispose() }
-} finally { $png.Dispose(); $graphics.Dispose(); $bitmap.Dispose(); $image.Dispose() }
 
 $compiler = Join-Path $env:WINDIR 'Microsoft.NET/Framework64/v4.0.30319/csc.exe'
 if (-not (Test-Path -LiteralPath $compiler)) { throw 'Build requires Windows x64 and .NET Framework 4.8.' }

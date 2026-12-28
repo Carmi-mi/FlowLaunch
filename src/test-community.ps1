@@ -45,7 +45,7 @@ Write-Output 'PASS: explicit ZIP allowlist, all file hashes, no personal paths o
 Add-Type -AssemblyName System.Drawing
 foreach ($name in @('01-workflow-wheel.png','02-prompt-editor.png','03-template-manager.png')) {
     $image = [Drawing.Image]::FromFile((Join-Path $packageRoot $name))
-    try { if ($image.Width -lt 280 -or $image.Height -lt 280) { throw 'Invalid screenshot dimensions.' } } finally { $image.Dispose() }
+    try { $minimum=if($name -eq '01-workflow-wheel.png'){208}else{280}; if ($image.Width -lt $minimum -or $image.Height -lt $minimum) { throw 'Invalid screenshot dimensions.' } } finally { $image.Dispose() }
 }
 Write-Output 'PASS: all three packaged interface screenshots load correctly.'
 

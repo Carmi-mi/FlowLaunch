@@ -38,7 +38,7 @@ namespace FlowLaunch
         internal static readonly Color DisabledInk = Color.FromArgb(131,145,156);
         internal static readonly Color Paper = Color.FromArgb(241,245,249);
         internal static readonly float Scale = ReadScale();
-        internal const int CrestDiameter = 72;
+        internal const int CrestDiameter = 40;
         [DllImport("user32.dll")] private static extern uint GetDpiForSystem();
         private static float ReadScale()
         {

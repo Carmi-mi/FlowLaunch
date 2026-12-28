@@ -61,6 +61,34 @@ namespace FlowLaunch {
     Check(Field<FlowButton>(form,"drag").Parent==Field<FlowCard>(form,"previewCard"),"Drag output remains available in the preview header");
    }
   }
-  [STAThread]static int Main(string[] args){try{Application.EnableVisualStyles();Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);string root=Path.Combine(args[0],"flowlaunch-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(root);Migration(root);Navigation(root);Console.WriteLine("PASS: "+checks+" FlowLaunch navigation/migration checks; isolated data only; no installed application changes.");return 0;}catch(Exception e){Console.Error.WriteLine(e);return 1;}}
+  private static void CompactLauncher(string root) {
+   using(var sphere=new DockSphere(FlowTheme.LoadCrest(),Path.Combine(root,"compact-position.txt"))) {
+    Check(sphere.Size==new Size(FlowTheme.P(48),FlowTheme.P(48)),"Floating launcher uses a compact 48-pixel logical hit target");
+    using(var image=sphere.RenderFrame())Check(image.Size==sphere.Size,"Floating launcher renders at its native window size");
+    Point original=sphere.Location;
+    foreach(int count in new[]{1,2,3,8,9}) {
+     var names=Enumerable.Range(1,count).Select(i=>"工作流"+i).ToArray();
+     using(var wheel=new WorkflowWheel(names,sphere)) {
+      Check(wheel.Size==new Size(FlowTheme.P(208),FlowTheme.P(208)),"Expanded wheel stays compact for "+count+" workflows");
+      Check(wheel.HitTest(new Point(FlowTheme.P(104),FlowTheme.P(104)))==-1 && wheel.HitTest(Point.Empty)==-1,"Center and transparent corners never select a workflow");
+      for(int i=0;i<wheel.VisibleCount;i++) {
+       double angle=(-90+i*360d/wheel.VisibleCount)*Math.PI/180;
+       var target=new Point((int)Math.Round(wheel.Width*(104+66*Math.Cos(angle))/208d),(int)Math.Round(wheel.Height*(104+66*Math.Sin(angle))/208d));
+       Check(wheel.HitTest(target)==i,"Compact segment remains clickable: "+count+"/"+i);
+      }
+      if(count==9) {
+       wheel.TurnPage(1);Check(wheel.CurrentPage==1 && wheel.VisibleCount==1,"Overflow workflows remain available on page two");
+       string chosen=null;wheel.Selected+=name=>chosen=name;
+       typeof(WorkflowWheel).GetMethod("OnKeyDown",BindingFlags.Instance|BindingFlags.NonPublic).Invoke(wheel,new object[]{new KeyEventArgs(Keys.D1)});
+       Check(chosen==names[8],"Digit navigation chooses the correct workflow after paging");
+       wheel.TurnPage(1);Check(wheel.CurrentPage==0 && wheel.VisibleCount==8,"Paging wraps to the first compact page");
+      }
+      using(var image=wheel.RenderFrame())Check(image.Size==wheel.Size,"Compact wheel rendering matches its hit-test coordinates");
+     }
+     Check(sphere.Location==original,"Closing a compact wheel restores the launcher position");
+    }
+   }
+  }
+  [STAThread]static int Main(string[] args){try{Application.EnableVisualStyles();Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);string root=Path.Combine(args[0],"flowlaunch-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(root);Migration(root);Navigation(root);CompactLauncher(root);Console.WriteLine("PASS: "+checks+" FlowLaunch navigation/migration/compact-launcher checks; isolated data only; no installed application changes.");return 0;}catch(Exception e){Console.Error.WriteLine(e);return 1;}}
  }
 }
