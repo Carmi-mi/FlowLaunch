@@ -10,14 +10,14 @@ using System.Windows.Forms;
 [assembly: AssemblyTitle("FlowLaunch · 启流")]
 [assembly: AssemblyProduct("FlowLaunch · 启流")]
 [assembly: AssemblyDescription("Desktop AI workflow launcher")]
-[assembly: AssemblyVersion("2.1.1.0")]
-[assembly: AssemblyFileVersion("2.1.1.0")]
+[assembly: AssemblyVersion("2.2.0.0")]
+[assembly: AssemblyFileVersion("2.2.0.0")]
 
 namespace FlowLaunch
 {
     internal static class PromptToolProgram
     {
-        internal const string Version = "2.1.1";
+        internal const string Version = "2.2.0";
         internal const string MutexName = @"Local\FlowLaunch.Prompts.Singleton.v1";
         internal const string OpenEventName = @"Local\FlowLaunch.Prompts.Open.v1";
         internal const string ManageEventName = @"Local\FlowLaunch.Prompts.Manage.v1";

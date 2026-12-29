@@ -29,7 +29,7 @@ namespace FlowLaunch
         private readonly TextBox search = new TextBox();
         private readonly FlowInput searchFrame;
         private readonly FlowCard taskCard = new FlowCard { Title = "任务参数", HeaderDivider = false, ProgressHeader = true };
-        private readonly FlowCard previewCard = new FlowCard { Title = "提示词预览", Parchment = true, PreviewHeader = true };
+        private readonly FlowCard previewCard = new FlowCard { Title = "提示词预览", Parchment = true };
         private readonly FlowButton previewEdit;
         private readonly FlowCard settings = new FlowCard();
         private readonly FillingPresetStore presetStore;
@@ -175,7 +175,7 @@ namespace FlowLaunch
             {
                 if (!rendering && current != null) previews[current] = preview.Text;
                 copy.Enabled = paste.Enabled = submit.Enabled = drag.Enabled = current != null && !string.IsNullOrWhiteSpace(preview.Text);
-                previewCard.Detail = preview.Text.Length + " 字符 · 当前页展开编辑"; previewCard.Invalidate();
+                previewCard.Detail = ""; previewCard.Invalidate();
             };
             previewCard.Controls.Add(preview); Controls.Add(previewCard);
             previewEdit = new FlowButton("点击展开编辑") { Quiet = true, Outline = true, Font = FlowTheme.Font(9), AccessibleName = "展开完整提示词编辑" };
@@ -228,24 +228,28 @@ namespace FlowLaunch
         }
         private void SwitchWorkflow(PromptWorkflows.WorkflowDefinition workflow)
         {
-            if(delivering || managementView!=null || workflow.name==group)return;
-            if(current!=null)selectedTemplates[group]=current.SourceId;
-            SelectTemplate(null);workflowTemplates[group]=new List<PromptTemplate>(templates);
-            group=workflow.name;projectPath=workflowStore.DirectoryFor(workflow);
-            List<PromptTemplate> next;
-            if(!workflowTemplates.TryGetValue(group,out next)) {
-                next=workflowStore.Templates(library).Where(t=>t.Tags.Contains(group)).ToList();
-                foreach(var template in next) {
-                    var old=drafts.Keys.FirstOrDefault(t=>t.SourceId==template.SourceId && t.Tags.Intersect(template.Tags).Any() && t.Content==template.Content);
-                    if(old!=null){drafts[template]=new Dictionary<string,string>(drafts[old]);if(previews.ContainsKey(old))previews[template]=previews[old];}
+            using (FlowTheme.BatchLayout(this))
+            {
+                if(delivering || managementView!=null || workflow.name==group)return;
+                if(current!=null)selectedTemplates[group]=current.SourceId;
+                SelectTemplate(null);workflowTemplates[group]=new List<PromptTemplate>(templates);
+                group=workflow.name;projectPath=workflowStore.DirectoryFor(workflow);
+                List<PromptTemplate> next;
+                if(!workflowTemplates.TryGetValue(group,out next)) {
+                    next=workflowStore.Templates(library).Where(t=>t.Tags.Contains(group)).ToList();
+                    foreach(var template in next) {
+                        var old=drafts.Keys.FirstOrDefault(t=>t.SourceId==template.SourceId && t.Tags.Intersect(template.Tags).Any() && t.Content==template.Content);
+                        if(old!=null){drafts[template]=new Dictionary<string,string>(drafts[old]);if(previews.ContainsKey(old))previews[template]=previews[old];}
+                    }
                 }
+                templates.Clear();templates.AddRange(next);workflowTemplates[group]=new List<PromptTemplate>(next);
+                consumed=false;templateSearch.Text="";Filter("");
+                string selected;if(selectedTemplates.TryGetValue(group,out selected))for(int i=0;i<list.Items.Count;i++)if(((PromptTemplate)list.Items[i]).SourceId==selected){list.SelectedIndex=i;break;}
+                deliveryProject.SelectedIndex=-1;LoadDeliveryTargets();Text="FlowLaunch · 启流 · "+group;AccessibleName=Text;
+                PerformLayout();Invalidate();
             }
-            templates.Clear();templates.AddRange(next);workflowTemplates[group]=new List<PromptTemplate>(next);
-            consumed=false;templateSearch.Text="";Filter("");
-            string selected;if(selectedTemplates.TryGetValue(group,out selected))for(int i=0;i<list.Items.Count;i++)if(((PromptTemplate)list.Items[i]).SourceId==selected){list.SelectedIndex=i;break;}
-            deliveryProject.SelectedIndex=-1;LoadDeliveryTargets();Text="FlowLaunch · 启流 · "+group;AccessibleName=Text;
-            PerformLayout();Invalidate();
         }
+
         private void LoadDeliveryTargets()
         {
             string selected=(deliveryClient.SelectedItem as ClientProfile)==null?null:((ClientProfile)deliveryClient.SelectedItem).id;
@@ -287,24 +291,28 @@ namespace FlowLaunch
         }
         internal void ManageLibrary()
         {
-            if (delivering || ActiveInlinePage!=null) return;
-            if (managementView != null) { managementView.Focus(); return; }
-            try
+            using (FlowTheme.BatchLayout(this))
             {
-                var view = new WorkflowManager(workflowStore, group, current == null ? null : current.SourceId);
-                managedWorkflow = view.Document.Workflows.FirstOrDefault(w => w.name == group);
-                fillingVisibility = Controls.Cast<Control>().ToDictionary(control => control, control => control.Visible);
-                managementView = view;
-                foreach (Control control in fillingVisibility.Keys)
-                    if (control != back && control != minimize && control != maximize && control != close) control.Hide();
-                managementHost = new Panel { BackColor = FlowTheme.Background };
-                Controls.Add(managementHost);
-                view.ReturnRequested += delegate { ReturnToFilling(); };
-                back.Text = "返回填写"; back.Visible=true; Text = "FlowLaunch · 启流 · 工作流与提示词管理"; AccessibleName = Text;
-                PerformLayout(); view.Embed(managementHost); managementHost.BringToFront(); Invalidate();
+                if (delivering || ActiveInlinePage!=null) return;
+                if (managementView != null) { managementView.Focus(); return; }
+                try
+                {
+                    var view = new WorkflowManager(workflowStore, group, current == null ? null : current.SourceId);
+                    managedWorkflow = view.Document.Workflows.FirstOrDefault(w => w.name == group);
+                    fillingVisibility = Controls.Cast<Control>().ToDictionary(control => control, control => control.Visible);
+                    managementView = view;
+                    foreach (Control control in fillingVisibility.Keys)
+                        if (control != back && control != minimize && control != maximize && control != close) control.Hide();
+                    if (managementHost == null) { managementHost = new FlowPageHost { BackColor = FlowTheme.Background, Visible = false }; Controls.Add(managementHost); }
+                    view.ReturnRequested += delegate { ReturnToFilling(); };
+                    back.Visible=false; Text = "FlowLaunch · 启流 · 工作流与提示词管理"; AccessibleName = Text;
+                    managementHost.Bounds = new Rectangle(P(1), P(116), ClientSize.Width-P(2), ClientSize.Height-P(117));
+                    view.Embed(managementHost); managementHost.Show(); managementHost.BringToFront(); Invalidate();
+                }
+                catch (Exception e) { RestoreFillingView(); status.Text=e.Message; }
             }
-            catch (Exception e) { RestoreFillingView(); status.Text=e.Message; }
         }
+
         internal bool ReturnToFilling(DialogResult? decision = null)
         {
             if (managementView == null) return true;
@@ -358,18 +366,26 @@ namespace FlowLaunch
         }
         private void RestoreFillingView()
         {
-            if (managementView != null && !managementView.IsDisposed) managementView.Dispose();
-            if (managementHost != null) { managementHost.Dispose(); managementHost = null; }
-            managementView = null; managedWorkflow = null;
-            if (fillingVisibility != null) foreach (var pair in fillingVisibility) if (!pair.Key.IsDisposed) pair.Key.Visible = pair.Value;
-            fillingVisibility = null;
-            back.Visible=false; Text = "FlowLaunch · 启流 · " + group; AccessibleName = Text;
-            PerformLayout(); Invalidate(); preview.Focus();
+            using (FlowTheme.BatchLayout(this))
+            {
+                if (managementView != null && !managementView.IsDisposed) managementView.Dispose();
+                if (managementHost != null) managementHost.Hide();
+                managementView = null; managedWorkflow = null;
+                if (fillingVisibility != null) foreach (var pair in fillingVisibility) if (!pair.Key.IsDisposed) pair.Key.Visible = pair.Value;
+                fillingVisibility = null;
+                back.Visible=false; Text = "FlowLaunch · 启流 · " + group; AccessibleName = Text;
+                PerformLayout(); Invalidate(); preview.Focus();
+            }
         }
+
         private void ToggleSettings()
         {
             settings.Visible = !settings.Visible; tuning.Text = "⚙  设置";
             if (settings.Visible) settings.BringToFront();
+        }
+        protected override CreateParams CreateParams
+        {
+            get { var parameters = base.CreateParams; parameters.ExStyle |= 0x02000000; return parameters; }
         }
         protected override void OnLayout(LayoutEventArgs e)
         {
@@ -491,12 +507,12 @@ namespace FlowLaunch
             if(disposingComposer || Disposing || IsDisposed)return;
             var g=e.Graphics;g.SmoothingMode=SmoothingMode.AntiAlias;g.Clear(FlowTheme.Background);
             bool fillingChrome=managementView==null;
-            if(fillingChrome)using(var sidebar=new SolidBrush(FlowTheme.Sidebar))g.FillRectangle(sidebar,P(1),P(32),P(223),Height-P(33));
+            using(var sidebar=new SolidBrush(FlowTheme.Sidebar))g.FillRectangle(sidebar,P(1),P(32),P(223),Height-P(33));
             bool narrow=ClientSize.Width<P(1160);int footerTop=Height-P(narrow?136:102);
             if(fillingChrome && ActiveInlinePage==null)using(var white=new SolidBrush(FlowTheme.Panel))g.FillRectangle(white,P(225),footerTop,Width-P(226),Height-footerTop-P(1));
             using(var pen=new Pen(FlowTheme.Divider)) {
-                if(fillingChrome)g.DrawLine(pen,P(224),P(32),P(224),Height-P(1));g.DrawLine(pen,P(1),P(32),Width-P(1),P(32));
-                if(fillingChrome){g.DrawLine(pen,P(16),P(112),P(208),P(112));g.DrawLine(pen,P(16),Height-P(104),P(208),Height-P(104));}
+                g.DrawLine(pen,P(224),P(32),P(224),Height-P(1));g.DrawLine(pen,P(1),P(32),Width-P(1),P(32));
+                {g.DrawLine(pen,P(16),P(112),P(208),P(112));g.DrawLine(pen,P(16),Height-P(104),P(208),Height-P(104));}
                 if(fillingChrome && ActiveInlinePage==null){g.DrawLine(pen,P(244),P(160),Width-P(22),P(160));g.DrawLine(pen,P(225),footerTop,Width-P(1),footerTop);}
             }
             FlowTheme.Crest(g,crest,new RectangleF(P(9),P(6),P(20),P(20)));
@@ -513,7 +529,8 @@ namespace FlowLaunch
                 }
             }
             if(ActiveInlinePage!=null)using(var titleFont=FlowTheme.Font(14,FontStyle.Bold))FlowTheme.Text(g,ActiveInlinePage.Text.Replace("FlowLaunch · 启流 · ","").Replace("FlowLaunch · ",""),titleFont,FlowTheme.Ink,new Rectangle(P(244),P(56),Width-P(280),P(42)),ContentAlignment.MiddleLeft);
-            if(managementView!=null && ActiveInlinePage==null)using(var font=FlowTheme.Font(13,FontStyle.Bold))FlowTheme.Text(g,"工作流与提示词管理",font,FlowTheme.Ink,new Rectangle(P(244),P(57),Width-P(440),P(38)),ContentAlignment.MiddleLeft);
+            if(managementView!=null && ActiveInlinePage==null)using(var font=FlowTheme.Font(13,FontStyle.Bold))FlowTheme.Text(g,"工作流与提示词管理",font,FlowTheme.Ink,new Rectangle(P(244),P(56),Width-P(280),P(30)),ContentAlignment.MiddleLeft);
+            if(managementView!=null && ActiveInlinePage==null)using(var font=FlowTheme.Font(9))FlowTheme.Text(g,"选择工作流与模板，编辑后保存",font,FlowTheme.Muted,new Rectangle(P(244),P(91),Width-P(280),P(25)),ContentAlignment.MiddleLeft);
             using(var path=FlowTheme.Round(new RectangleF(0,0,Width-1f,Height-1f),P(9)))using(var pen=new Pen(FlowTheme.WindowBorder))g.DrawPath(pen,path);
             base.OnPaint(e);
         }
@@ -563,75 +580,82 @@ namespace FlowLaunch
         }
         private void Filter(string query)
         {
-            SelectTemplate(null); list.Items.Clear();
-            foreach (PromptTemplate t in templates.Where(t => t.Name.IndexOf(query, StringComparison.CurrentCultureIgnoreCase) >= 0 || t.Content.IndexOf(query, StringComparison.CurrentCultureIgnoreCase) >= 0)) list.Items.Add(t);
-            if (list.Items.Count > 0) list.SelectedIndex = 0;
-            else
+            using (FlowTheme.BatchLayout(this))
             {
-                taskCard.Detail = templates.Count == 0 ? "暂无提示词，请先新增" : "未找到匹配模板";
-                if (templates.Count == 0) status.Text = "暂无提示词。点击左下角“管理工作流”即可新增。";
+                SelectTemplate(null); list.Items.Clear();
+                foreach (PromptTemplate t in templates.Where(t => t.Name.IndexOf(query, StringComparison.CurrentCultureIgnoreCase) >= 0 || t.Content.IndexOf(query, StringComparison.CurrentCultureIgnoreCase) >= 0)) list.Items.Add(t);
+                if (list.Items.Count > 0) list.SelectedIndex = 0;
+                else
+                {
+                    taskCard.Detail = templates.Count == 0 ? "暂无提示词，请先新增" : "未找到匹配模板";
+                    if (templates.Count == 0) status.Text = "暂无提示词。点击左下角“管理工作流”即可新增。";
+                }
             }
         }
+
         private void SelectTemplate(PromptTemplate template)
         {
-            consumed = false;
-            if (current != null)
+            using (FlowTheme.BatchLayout(this, fields, fieldBody))
             {
-                drafts[current] = values.ToDictionary(v => v.Key, v => v.Value.Text);
-                previews[current] = preview.Text;
-            }
-            current = template; values.Clear(); selectors.Clear(); fieldLabels.Clear(); fieldFrames.Clear();
-            foreach (Control control in fieldBody.Controls.Cast<Control>().ToArray()) control.Dispose();
-            fields.AutoScrollPosition = Point.Empty; fields.AutoScrollMinSize = Size.Empty;
-            if (template == null) { rendering = true; preview.Clear(); rendering = false; ReloadPresets(null); presetChoice.Visible = presetSave.Visible = presetUpdate.Visible = presetDelete.Visible = false; taskCard.Title = "请选择模板"; taskCard.Detail = ""; taskCard.Invalidate(); PerformLayout(); return; }
-            fields.SuspendLayout();
-            updatingChoices = true;
-            foreach (string name in Variables.Matches(template.Content).Cast<Match>().Select(m => m.Groups[1].Value.Trim()).Distinct())
-            {
-                if (name == "clipboard" || name == "date" || name == "time") continue;
-                Label label = new FlowFieldLabel { Text = name, Font = FlowTheme.Font(9.5f), ForeColor = FlowTheme.Secondary, TextAlign = ContentAlignment.MiddleLeft,
-                    AutoEllipsis = false, UseMnemonic = false, UseCompatibleTextRendering = true, BackColor = Color.Transparent, Margin = Padding.Empty, AccessibleName = name };
-                TextBox editor = new TextBox { Multiline = Regex.IsMatch(name, "输入|目标|要求|约束|证据|记录|描述|内容|交接|疑问|原文|正文|文本"), AcceptsReturn = true, AccessibleName = name };
-                FlowTheme.Cue(editor, "填写" + name);
-                if (editor.Multiline) editor.ScrollBars = ScrollBars.Vertical;
-                Dictionary<string, string> draft;
-                bool hasDraft = drafts.TryGetValue(template, out draft) && draft.ContainsKey(name);
-                if (hasDraft) editor.Text = draft[name];
-                FlowInput frame = new FlowInput(editor);
-                VariableDefinition definition;
-                if (template.Variables != null && template.Variables.TryGetValue(name, out definition))
+                consumed = false;
+                if (current != null)
                 {
-                    if (definition.optional) label.Text = name + "（选填）";
-                    if (definition.IsSelect)
-                    {
-                        editor.Multiline = false; editor.Visible = false;
-                        FlowSelect choice = new FlowSelect { Font = editor.Font, AccessibleName = name };
-                        choice.Items.AddRange(SelectOptions(definition, definition.options ?? new string[0]).Cast<object>().ToArray());
-                        string value = hasDraft ? editor.Text : definition.@default ?? (definition.optional ? "" : null);
-                        choice.SelectedIndex = value == null ? -1 : choice.Items.IndexOf(value);
-                        editor.Text = choice.SelectedItem as string ?? "";
-                        choice.SelectedIndexChanged += delegate { editor.Text = choice.SelectedItem as string ?? ""; };
-                        editor.TextChanged += delegate { if ((choice.SelectedItem as string ?? "") != editor.Text) choice.SelectedIndex = choice.Items.IndexOf(editor.Text); };
-                        frame.Controls.Add(choice); choice.BringToFront();
-                        frame.SizeChanged += delegate { choice.Bounds = frame.ClientRectangle; };
-                        selectors[name] = choice;
-                    }
-                    else if (!hasDraft && editor.Text.Length == 0 && definition.@default != null) editor.Text = definition.@default;
+                    drafts[current] = values.ToDictionary(v => v.Key, v => v.Value.Text);
+                    previews[current] = preview.Text;
                 }
-                fieldLabels.Add(label); fieldFrames.Add(frame); values[name] = editor;
-                editor.TextChanged += delegate { if (!updatingChoices) { RefreshDependentChoices(name); Render(); } };
-                fieldBody.Controls.Add(label); fieldBody.Controls.Add(frame); tips.SetToolTip(label, name);
+                current = template; values.Clear(); selectors.Clear(); fieldLabels.Clear(); fieldFrames.Clear();
+                foreach (Control control in fieldBody.Controls.Cast<Control>().ToArray()) control.Dispose();
+                fields.AutoScrollPosition = Point.Empty; fields.AutoScrollMinSize = Size.Empty;
+                if (template == null) { rendering = true; preview.Clear(); rendering = false; ReloadPresets(null); presetChoice.Visible = presetSave.Visible = presetUpdate.Visible = presetDelete.Visible = false; taskCard.Title = "请选择模板"; taskCard.Detail = ""; taskCard.Invalidate(); PerformLayout(); return; }
+                updatingChoices = true;
+                foreach (string name in Variables.Matches(template.Content).Cast<Match>().Select(m => m.Groups[1].Value.Trim()).Distinct())
+                {
+                    if (name == "clipboard" || name == "date" || name == "time") continue;
+                    Label label = new FlowFieldLabel { Text = name, Font = FlowTheme.Font(9.5f), ForeColor = FlowTheme.Secondary, TextAlign = ContentAlignment.MiddleLeft,
+                        AutoEllipsis = false, UseMnemonic = false, UseCompatibleTextRendering = true, BackColor = Color.Transparent, Margin = Padding.Empty, AccessibleName = name };
+                    TextBox editor = new TextBox { Multiline = Regex.IsMatch(name, "输入|目标|要求|约束|证据|记录|描述|内容|交接|疑问|原文|正文|文本"), AcceptsReturn = true, AccessibleName = name };
+                    FlowTheme.Cue(editor, "填写" + name);
+                    if (editor.Multiline) editor.ScrollBars = ScrollBars.Vertical;
+                    Dictionary<string, string> draft;
+                    bool hasDraft = drafts.TryGetValue(template, out draft) && draft.ContainsKey(name);
+                    if (hasDraft) editor.Text = draft[name];
+                    FlowInput frame = new FlowInput(editor);
+                    VariableDefinition definition;
+                    if (template.Variables != null && template.Variables.TryGetValue(name, out definition))
+                    {
+                        if (definition.optional) label.Text = name + "（选填）";
+                        if (definition.IsSelect)
+                        {
+                            editor.Multiline = false; editor.Visible = false;
+                            FlowSelect choice = new FlowSelect { Font = editor.Font, AccessibleName = name };
+                            choice.Items.AddRange(SelectOptions(definition, definition.options ?? new string[0]).Cast<object>().ToArray());
+                            string value = hasDraft ? editor.Text : definition.@default ?? (definition.optional ? "" : null);
+                            choice.SelectedIndex = value == null ? -1 : choice.Items.IndexOf(value);
+                            editor.Text = choice.SelectedItem as string ?? "";
+                            choice.SelectedIndexChanged += delegate { editor.Text = choice.SelectedItem as string ?? ""; };
+                            editor.TextChanged += delegate { if ((choice.SelectedItem as string ?? "") != editor.Text) choice.SelectedIndex = choice.Items.IndexOf(editor.Text); };
+                            frame.Controls.Add(choice); choice.BringToFront();
+                            frame.SizeChanged += delegate { choice.Bounds = frame.ClientRectangle; };
+                            selectors[name] = choice;
+                        }
+                        else if (!hasDraft && editor.Text.Length == 0 && definition.@default != null) editor.Text = definition.@default;
+                    }
+                    fieldLabels.Add(label); fieldFrames.Add(frame); values[name] = editor;
+                    editor.TextChanged += delegate { if (!updatingChoices) { RefreshDependentChoices(name); Render(); } };
+                    fieldBody.Controls.Add(label); fieldBody.Controls.Add(frame); tips.SetToolTip(label, name);
+                }
+                if (values.Count == 0) fieldBody.Controls.Add(new Label { Text = "此模板无需填写变量，可直接预览或投递。", AutoSize = true, ForeColor = FlowTheme.Muted, Location = new Point(0, P(12)) });
+                updatingChoices = false; RefreshDependentChoices(null);
+                presetChoice.Visible = presetSave.Visible = presetUpdate.Visible = presetDelete.Visible = values.Count > 0;
+                PerformLayout(); LayoutFields(); Render();
+                string saved;
+                Dictionary<string, string> savedInputs;
+                bool inputsUnchanged = !drafts.TryGetValue(template, out savedInputs) || savedInputs.All(pair => values.ContainsKey(pair.Key) && values[pair.Key].Text == pair.Value);
+                if (inputsUnchanged && previews.TryGetValue(template, out saved)) { rendering = true; preview.Text = saved; rendering = false; }
+                ReloadPresets(null);
             }
-            if (values.Count == 0) fieldBody.Controls.Add(new Label { Text = "此模板无需填写变量，可直接预览或投递。", AutoSize = true, ForeColor = FlowTheme.Muted, Location = new Point(0, P(12)) });
-            updatingChoices = false; RefreshDependentChoices(null);
-            presetChoice.Visible = presetSave.Visible = presetUpdate.Visible = presetDelete.Visible = values.Count > 0;
-            fields.ResumeLayout(); PerformLayout(); LayoutFields(); Render();
-            string saved;
-            Dictionary<string, string> savedInputs;
-            bool inputsUnchanged = !drafts.TryGetValue(template, out savedInputs) || savedInputs.All(pair => values.ContainsKey(pair.Key) && values[pair.Key].Text == pair.Value);
-            if (inputsUnchanged && previews.TryGetValue(template, out saved)) { rendering = true; preview.Text = saved; rendering = false; }
-            ReloadPresets(null);
         }
+
         private string PresetKey { get { return current == null ? null : current.SourceId ?? ("name:" + current.Name); } }
         private void ReloadPresets(string selectedId)
         {

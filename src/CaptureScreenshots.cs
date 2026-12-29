@@ -36,6 +36,9 @@ internal static class CaptureScreenshots
             var settings = Field(window, "settings") as Control;
             if (settings != null && settings.Visible && window.Controls.GetChildIndex(settings) == 0)
                 settings.DrawToBitmap(image, settings.Bounds);
+            var inline = Field(window, "inlineHost") as Control;
+            if (inline != null && inline.Visible && window.Controls.GetChildIndex(inline) == 0)
+                inline.DrawToBitmap(image, inline.Bounds);
             image.Save(path, ImageFormat.Png);
             Console.WriteLine(Path.GetFileName(path) + ": " + image.Width + "x" + image.Height);
         }

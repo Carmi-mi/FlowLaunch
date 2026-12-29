@@ -159,12 +159,12 @@ namespace FlowLaunch
                     form.ManageLibrary(); Application.DoEvents(); Bounds(form);
                     var manager = Field<WorkflowManager>(form, "managementView");
                     var save = Field<FlowButton>(manager, "save");
-                    Check(Field<FlowButton>(manager,"location").Top==save.Top && save.Top>Field<FlowCard>(manager,"editorCard").Bottom,"Management actions share a clear footer row below the editor");
+                    Check(Field<FlowButton>(manager,"close").Top==save.Top && save.Top>Field<FlowCard>(manager,"editorCard").Bottom,"Management actions share a clear footer row below the editor");
                     Check(Field<TextBox>(manager, "directory").Text == "", "Optional directory input remains visibly empty rather than silently filling a root path");
                     using (var image = Image(form))
                     {
-                        bool continuous = true; int dividerY = form.PointToClient(manager.PointToScreen(new Point(0,manager.Height-FlowTheme.P(104)+FlowTheme.P(1)))).Y;
-                        for (int x = FlowTheme.P(3); x < form.Width - FlowTheme.P(3); x++) if (image.GetPixel(x, dividerY).ToArgb() != FlowTheme.Divider.ToArgb()) continuous = false;
+                        bool continuous = true; int dividerY = form.Height-FlowTheme.P(form.Width<FlowTheme.P(1160)?136:102);
+                        for (int x = FlowTheme.P(226); x < form.Width - FlowTheme.P(3); x++) if (image.GetPixel(x, dividerY).ToArgb() != FlowTheme.Divider.ToArgb()) continuous = false;
                         Check(continuous, "Embedded management retains a continuous separator above its actions");
                         image.Save(Path.Combine(root, "management-" + size.Width + ".png"));
                     }

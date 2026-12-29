@@ -107,7 +107,7 @@ namespace FlowLaunch
                 form.Show();
 
                 form.ManageLibrary();var manager=Field<WorkflowManager>(form,"managementView");
-                Check(new[]{"workflowCard","templateCard","editorCard"}.Select(n=>Field<FlowCard>(manager,n)).All(c=>!c.CountBadge && !c.HeaderDivider),"Management cards omit counts and header rules");
+                Check(Field<FlowCard>(manager,"workflowCard").Sidebar && new[]{"templateCard","editorCard"}.Select(n=>Field<FlowCard>(manager,n)).All(c=>!c.CountBadge && c.HeaderDivider),"Management uses a sidebar and restores content-card separators without counts");
                 Field<FlowButton>(manager,"variableSettings").PerformClick();Inline(form,handle,windows,typeof(VariableEditor));
                 var variables=form.ActiveInlinePage;
                 var options=Descendants(variables).OfType<TextBox>().Single(t=>t.AccessibleName=="可选值");

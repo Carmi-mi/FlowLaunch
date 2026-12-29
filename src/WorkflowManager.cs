@@ -15,18 +15,20 @@ namespace FlowLaunch
         internal readonly WorkflowDocument Document;
         internal bool HasSaved { get; private set; }
         internal bool Embedded { get; private set; }
-        internal bool HasUnsavedChanges { get { return dirty && !discard; } }
+        internal bool HasUnsavedChanges { get { return dirty; } }
         internal event EventHandler ReturnRequested;
-        private readonly ListBox workflows = new FlowTemplateList(), templates = new FlowTemplateList();
+        private readonly ListBox workflows = new FlowTemplateList { Workflows = true }, templates = new FlowTemplateList();
+        private readonly TextBox workflowSearch = new TextBox();
+        private readonly FlowInput workflowSearchFrame;
         private readonly TextBox workflowName = new TextBox(), directory = new TextBox(), templateName = new TextBox(), content = new TextBox();
         private readonly FlowInput nameFrame, directoryFrame, templateFrame, contentFrame;
-        private readonly FlowCard workflowCard = new FlowCard { Title = "工作流", HeaderDivider = false, FooterTools = true }, templateCard = new FlowCard { Title = "提示词", HeaderDivider = false, FooterTools = true }, editorCard = new FlowCard { Title = "编辑选中项", HeaderDivider=false };
-        private readonly FlowButton addWorkflow, deleteWorkflow, addTemplate, deleteTemplate, browse, save, close, location, variableSettings;
+        private readonly FlowCard workflowCard = new FlowCard { Title = "我的工作流", HeaderDivider = false, Sidebar = true }, templateCard = new FlowCard { Title = "提示词模板", HeaderDivider = true, FooterTools = true }, editorCard = new FlowCard { Title = "编辑选中项", HeaderDivider=true };
+        private readonly FlowButton addWorkflow, deleteWorkflow, addTemplate, deleteTemplate, browse, save, close, variableSettings;
         private readonly Label nameLabel, directoryLabel, templateLabel, contentLabel, variableHint, status;
         private readonly Image crest;
         private PromptWorkflows.WorkflowDefinition selectedWorkflow;
         private PromptWorkflows.WorkflowTemplate selectedTemplate;
-        private bool loading, dirty, built, discard;
+        private bool loading, dirty, built;
         [DllImport("dwmapi.dll")] private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int value, int size);
 
         internal WorkflowManager(WorkflowStore store, string group, string templateId)
@@ -39,9 +41,15 @@ namespace FlowLaunch
             SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
             HandleCreated += delegate { int dark = 0; DwmSetWindowAttribute(Handle, 20, ref dark, 4); };
             Controls.Add(workflowCard); Controls.Add(templateCard); Controls.Add(editorCard);
+            workflows.ItemHeight = P(40);
             workflows.AccessibleName = "工作流列表"; templates.AccessibleName = "提示词列表";
             workflows.SelectedIndexChanged += delegate { PickWorkflow(); };
             templates.SelectedIndexChanged += delegate { PickTemplate(); };
+            workflowCard.BackColor = workflows.BackColor = FlowTheme.Sidebar;
+            workflowSearch.AccessibleName = "搜索管理工作流"; FlowTheme.Cue(workflowSearch, "搜索工作流...");
+            workflowSearchFrame = new FlowInput(workflowSearch) { Search = true };
+            workflowSearch.TextChanged += delegate { FilterWorkflows(); };
+            workflowCard.Controls.Add(workflowSearchFrame);
             workflowCard.Controls.Add(workflows); templateCard.Controls.Add(templates);
             addWorkflow = Button("新增工作流", delegate { AddWorkflow(); }, workflowCard);
             deleteWorkflow = Button("删除工作流", delegate { DeleteWorkflow(); }, workflowCard);
@@ -82,13 +90,8 @@ namespace FlowLaunch
             variableSettings.AccentOutline = true; browse.Outline = true;
             variableHint.Visible = false;
             save = Button("保存全部", delegate { if (SaveAll() && Embedded && ReturnRequested != null) ReturnRequested(this, EventArgs.Empty); }, this); save.Primary = true;
-            close = Button("关闭", delegate { if (Embedded) { if (ReturnRequested != null) ReturnRequested(this, EventArgs.Empty); } else { discard = true; Close(); } }, this);
-            location = Button("打开保存位置", delegate
-            {
-                try { InlinePages.Show(this,new InlineDirectoryPicker(Path.GetDirectoryName(store.UserPath),store.Root,false)); }
-                catch (Exception e) { SetStatus(e.Message, true); }
-            }, this); location.Quiet = true;
-            location.Outline = true;
+            close = Button("返回", delegate { if (Embedded) { if (ReturnRequested != null) ReturnRequested(this, EventArgs.Empty); } else Close(); }, this);
+            close.Quiet = true; close.Outline = true;
             status = Label("", this); status.Font = FlowTheme.Font(9); status.ForeColor = FlowTheme.Muted;
             built = true;
             loading = true; foreach (var workflow in Document.Workflows) workflows.Items.Add(workflow); loading = false;
@@ -103,7 +106,7 @@ namespace FlowLaunch
         internal void Embed(Control parent)
         {
             Embedded = true; MinimumSize = Size.Empty; TopLevel = false; FormBorderStyle = FormBorderStyle.None; ShowInTaskbar = false;
-            close.Text = "返回填写"; close.Visible = false; save.Text = "保存并返回";
+            close.Text = "返回"; close.Visible = true; save.Text = "保存并返回";
             parent.Controls.Add(this); Dock = DockStyle.Fill; Show(); PerformLayout();
         }
         private static FlowButton Button(string text, EventHandler action, Control parent)
@@ -118,23 +121,25 @@ namespace FlowLaunch
         protected override void OnLayout(LayoutEventArgs e)
         {
             base.OnLayout(e); if (!built || disposingManager || Disposing || IsDisposed) return;
-            int width = ClientSize.Width, height = ClientSize.Height, y = P(Embedded ? 14 : 98);
-            int footerTop = height - P(104) + (Embedded ? P(1) : 0), footerY = footerTop + (P(104) - P(36)) / 2;
-            int bodyHeight = footerTop - P(10) - y;
-            int workflowWidth = Math.Min(P(200), width / 6), templateWidth = Math.Min(P(220), width / 5);
-            workflowCard.Bounds = new Rectangle(P(20), y, workflowWidth, bodyHeight);
-            templateCard.Bounds = new Rectangle(workflowCard.Right + P(12), y, templateWidth, bodyHeight);
+            int width = ClientSize.Width, height = ClientSize.Height, y = P(Embedded ? 60 : 176);
+            bool narrow = width + (Embedded ? P(2) : 0) < P(1160);
+            int footerTop = height - P(narrow ? 136 : 102) + (Embedded ? P(1) : 0), footerY = footerTop + P(narrow ? 74 : 32);
+            int bodyHeight = footerTop - P(14) - y;
+            int sidebarTop = Embedded ? 0 : P(116);
+            int templateWidth = Math.Min(P(220), (width - P(278)) / 3);
+            workflowCard.Bounds = new Rectangle(0, sidebarTop, P(223), Math.Max(0, footerTop - sidebarTop));
+            workflowSearchFrame.Bounds = new Rectangle(P(15), P(8), P(192), P(34));
+            workflows.Bounds = new Rectangle(P(11), P(82), P(204), Math.Max(P(40), workflowCard.Height - P(154)));
+            int workflowActionWidth = P(90);
+            addWorkflow.Bounds = new Rectangle(P(15), workflowCard.Height - P(56), workflowActionWidth, P(36));
+            deleteWorkflow.Bounds = new Rectangle(P(117), workflowCard.Height - P(56), workflowActionWidth, P(36));
+            templateCard.Bounds = new Rectangle(P(243), y, templateWidth, bodyHeight);
             int editorX = templateCard.Right + P(12);
-            editorCard.Bounds = new Rectangle(editorX, y, width - editorX - P(20), bodyHeight);
-            foreach (FlowCard card in new[] { workflowCard, templateCard })
-            {
-                ListBox list = card == workflowCard ? workflows : templates;
-                list.Bounds = new Rectangle(P(12), P(71), card.Width - P(24), card.Height - P(143));
-                FlowButton add = card == workflowCard ? addWorkflow : addTemplate, remove = card == workflowCard ? deleteWorkflow : deleteTemplate;
-                int w = (card.Width - P(32)) / 2;
-                add.Bounds = new Rectangle(P(12), card.Height - P(56), w, P(38));
-                remove.Bounds = new Rectangle(P(20) + w, card.Height - P(56), w, P(38));
-            }
+            editorCard.Bounds = new Rectangle(editorX, y, width - editorX - P(21), bodyHeight);
+            templates.Bounds = new Rectangle(P(12), P(71), templateCard.Width - P(24), templateCard.Height - P(143));
+            int templateActionWidth = (templateCard.Width - P(32)) / 2;
+            addTemplate.Bounds = new Rectangle(P(12), templateCard.Height - P(56), templateActionWidth, P(38));
+            deleteTemplate.Bounds = new Rectangle(P(20) + templateActionWidth, templateCard.Height - P(56), templateActionWidth, P(38));
             int inner = editorCard.Width - P(44), nameWidth = Math.Min(P(174), inner / 3);
             nameLabel.Bounds = new Rectangle(P(22), P(63), nameWidth, P(24));
             templateLabel.Bounds = new Rectangle(P(36) + nameWidth, P(63), inner - nameWidth - P(14), P(24));
@@ -152,16 +157,24 @@ namespace FlowLaunch
             contentFrame.Bounds = new Rectangle(P(22), P(266), inner, Math.Max(P(70), editorCard.Height - P(288)));
             status.TextAlign = ContentAlignment.MiddleRight;
             status.Bounds = new Rectangle(P(23), height - P(28), width - P(46), P(18));
-            location.Bounds = new Rectangle(P(23), footerY, P(164), P(36));
-            close.Bounds = new Rectangle(width - P(355), footerY, P(168), P(36));
+            close.Bounds = new Rectangle(P(15), footerY, P(192), P(36));
             save.Bounds = new Rectangle(width - P(167), footerY, P(144), P(36));
         }
         protected override void OnPaint(PaintEventArgs e)
         {
             if(disposingManager || Disposing || IsDisposed)return;
             base.OnPaint(e);
+            bool narrow = ClientSize.Width + (Embedded ? P(2) : 0) < P(1160);
+            int footerTop = ClientSize.Height - P(narrow ? 136 : 102) + (Embedded ? P(1) : 0);
+            using (var sidebar = new SolidBrush(FlowTheme.Sidebar)) e.Graphics.FillRectangle(sidebar, 0, 0, P(223), ClientSize.Height);
+            using (var white = new SolidBrush(FlowTheme.Panel)) e.Graphics.FillRectangle(white, P(224), footerTop, ClientSize.Width - P(224), ClientSize.Height - footerTop);
             using (var line = new Pen(FlowTheme.Divider))
-                e.Graphics.DrawLine(line, 0, ClientSize.Height - P(104) + (Embedded ? P(1) : 0), ClientSize.Width, ClientSize.Height - P(104) + (Embedded ? P(1) : 0));
+            {
+                e.Graphics.DrawLine(line, P(223), 0, P(223), ClientSize.Height);
+                e.Graphics.DrawLine(line, P(15), footerTop, P(207), footerTop);
+                e.Graphics.DrawLine(line, P(224), footerTop, ClientSize.Width, footerTop);
+                e.Graphics.DrawLine(line, P(243), P(Embedded ? 44 : 160), ClientSize.Width - P(21), P(Embedded ? 44 : 160));
+            }
             if (Embedded)
             {
                 return;
@@ -169,6 +182,18 @@ namespace FlowLaunch
             FlowTheme.Crest(e.Graphics, crest, new RectangleF(P(23), P(19), P(56), P(56)));
             using (Font title = FlowTheme.Font(19, FontStyle.Bold)) FlowTheme.Text(e.Graphics, "工作流与提示词", title, FlowTheme.GoldLight, new Rectangle(P(96), P(15), Width - P(390), P(39)), ContentAlignment.MiddleLeft);
             using (Font subtitle = FlowTheme.Font(9)) FlowTheme.Text(e.Graphics, "选择工作流 → 编辑提示词 → 保存全部", subtitle, FlowTheme.Muted, new Rectangle(P(98), P(56), Width - P(390), P(24)), ContentAlignment.MiddleLeft);
+        }
+        private void FilterWorkflows()
+        {
+            if (!built || loading) return;
+            loading = true; workflows.BeginUpdate();
+            try
+            {
+                workflows.Items.Clear();
+                foreach (var workflow in Document.Workflows.Where(w => (w.name ?? "").IndexOf(workflowSearch.Text, StringComparison.CurrentCultureIgnoreCase) >= 0)) workflows.Items.Add(workflow);
+                if (selectedWorkflow != null && workflows.Items.Contains(selectedWorkflow)) workflows.SelectedItem = selectedWorkflow;
+            }
+            finally { workflows.EndUpdate(); loading = false; }
         }
         private void PickWorkflow()
         {
@@ -222,10 +247,11 @@ namespace FlowLaunch
             variableSettings.Enabled = selectedTemplate != null;
             workflowCard.Invalidate(); templateCard.Invalidate();
         }
-        private void MarkDirty(string message) { dirty = true; close.Text = Embedded ? "返回填写" : "放弃未保存修改"; SetStatus(message, false); Counts(); }
+        private void MarkDirty(string message) { dirty = true; close.Text = "返回"; SetStatus(message, false); Counts(); }
         private void SetStatus(string message, bool error) { status.ForeColor = error ? FlowTheme.Danger : FlowTheme.Muted; status.Text = message; }
         internal void AddWorkflow()
         {
+            workflowSearch.Text = "";
             int n = 1; string name;
             do { name = "WORKFLOW_" + n++; } while (Document.Workflows.Any(w => string.Equals(w.name, name, StringComparison.OrdinalIgnoreCase)));
             var workflow = new PromptWorkflows.WorkflowDefinition { name = name, directory = "", include_promptdock = false, templates = new PromptWorkflows.WorkflowTemplate[0], SharedDefinitions = Document.SharedVariables };
@@ -266,7 +292,7 @@ namespace FlowLaunch
                 foreach (var workflow in Document.Workflows)
                     foreach (var template in workflow.templates)
                         if (template.variables != null) template.variables = template.variables.Where(p => VariableDefinition.Names(template.content).Contains(p.Key)).ToDictionary(p => p.Key, p => p.Value);
-                store.Save(Document); HasSaved = true; dirty = false; close.Text = Embedded ? "返回填写" : "关闭";
+                store.Save(Document); HasSaved = true; dirty = false; close.Text = "返回";
                 SetStatus(Embedded ? "已保存，正在返回填写页。" : "已保存。关闭管理页后，轮盘与模板页会更新。", false); workflows.Invalidate(); templates.Invalidate(); return true;
             }
             catch (Exception e) { SetStatus(e.Message, true); return false; }
@@ -278,7 +304,7 @@ namespace FlowLaunch
         }
         internal bool CanLeave(DialogResult? decision = null)
         {
-            if (!dirty || discard) return true;
+            if (!dirty) return true;
             var answer = decision ?? MessageBox.Show(TopLevelControl ?? this, "有未保存的修改。是否保存后返回？", "工作流与提示词", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question);
             return answer == DialogResult.No || (answer == DialogResult.Yes && SaveAll());
         }

@@ -74,7 +74,7 @@ namespace FlowLaunch
                 form.ManageLibrary(); Application.DoEvents(); var view = View(form);
                 Check(form.Handle == handle && Windows() == windows && view != null && !view.TopLevel && view.TopLevelControl == form, "Opening management embeds it inside the same native window");
                 Check(!preview.Visible && !form.TopMost, "Filling controls hide behind an ordinary management page");
-                Check(!Field<FlowButton>(view, "close").Visible, "Management has a single return entry instead of duplicate back buttons");
+                Check(Field<FlowButton>(view, "close").Visible && Field<FlowButton>(view, "close").Text == "返回" && !Field<FlowButton>(form, "back").Visible, "Management has one lower-left return action and no header return button");
                 Check(Field<FlowButton>(view, "variableSettings").Parent == Field<FlowCard>(view, "editorCard"), "Variable settings action is inside the editor card and cannot be hidden behind it");
                 var blocked = new KeyEventArgs(Keys.Control | Keys.Enter);
                 typeof(PromptComposer).GetMethod("OnKeyDown", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(form, new object[] { blocked });

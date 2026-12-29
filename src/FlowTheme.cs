@@ -46,6 +46,19 @@ namespace FlowLaunch
             catch (EntryPointNotFoundException) { }
             using (Graphics g = Graphics.FromHwnd(IntPtr.Zero)) return g.DpiX / 96f;
         }
+        internal static IDisposable BatchLayout(params Control[] controls) { return new LayoutBatch(controls); }
+        private sealed class LayoutBatch : IDisposable
+        {
+            private Control[] controls;
+            internal LayoutBatch(Control[] controls) { this.controls = controls; foreach (var control in controls) control.SuspendLayout(); }
+            public void Dispose()
+            {
+                if (controls == null) return;
+                var batch = controls; controls = null;
+                for (int i = batch.Length - 1; i >= 0; i--) if (!batch[i].IsDisposed) batch[i].ResumeLayout(false);
+                foreach (var control in batch) if (!control.IsDisposed) control.PerformLayout();
+            }
+        }
         internal static int P(int value) { return (int)Math.Round(value * Scale); }
         internal static Color Blend(Color foreground, Color background, double opacity)
         { return Color.FromArgb((int)Math.Round(background.R + (foreground.R - background.R) * opacity), (int)Math.Round(background.G + (foreground.G - background.G) * opacity), (int)Math.Round(background.B + (foreground.B - background.B) * opacity)); }
@@ -347,12 +360,18 @@ namespace FlowLaunch
         }
     }
 
+    // Buffer page containers as well as the root form so hidden controls do not expose a blank surface.
+    internal sealed class FlowPageHost : Panel
+    {
+        internal FlowPageHost() { SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true); }
+    }
+
     internal sealed class FlowCard : Panel
     {
         internal string Title = "", Detail = "";
-        internal bool Parchment;
+        internal bool Parchment, Sidebar;
         internal bool HeaderDivider = true;
-        internal bool ProgressHeader, PreviewHeader, FooterTools;
+        internal bool ProgressHeader, FooterTools;
         internal bool CountBadge = false;
         private readonly Timer progressTimer = new Timer { Interval = 15 };
         private double progress, targetProgress, startProgress;
@@ -378,6 +397,12 @@ namespace FlowLaunch
         {
             if (disposingCard) return;
             Graphics g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias;
+            if (Sidebar)
+            {
+                g.Clear(FlowTheme.Sidebar);
+                using (var font = FlowTheme.Font(8.5f)) FlowTheme.Text(g, Title, font, FlowTheme.Muted, new Rectangle(FlowTheme.P(21), FlowTheme.P(53), Width - FlowTheme.P(42), FlowTheme.P(26)), ContentAlignment.MiddleLeft);
+                base.OnPaint(e); return;
+            }
             RectangleF rect = new RectangleF(0, 0, Width - 1f, Height - 1f);
             if (rect.Width <= 0 || rect.Height <= 0) return;
             using (GraphicsPath path = FlowTheme.Round(rect, FlowTheme.P(10)))
@@ -413,8 +438,7 @@ namespace FlowLaunch
                             FlowTheme.Badge(g, count, new Rectangle(pad + titleWidth + FlowTheme.P(10), FlowTheme.P(17), Math.Max(FlowTheme.P(50), TextRenderer.MeasureText(count, digits).Width + FlowTheme.P(14)), FlowTheme.P(25)));
                     }
                 }
-                if (PreviewHeader) FlowTheme.Badge(g, Detail.Split('·')[0].Trim(), new Rectangle(Width - pad - FlowTheme.P(300), FlowTheme.P(17), FlowTheme.P(92), FlowTheme.P(25)));
-                else if (CountBadge) FlowTheme.Badge(g, Detail, new Rectangle(Width - pad - FlowTheme.P(46), FlowTheme.P(17), FlowTheme.P(46), FlowTheme.P(25)));
+                if (CountBadge) FlowTheme.Badge(g, Detail, new Rectangle(Width - pad - FlowTheme.P(46), FlowTheme.P(17), FlowTheme.P(46), FlowTheme.P(25)));
                 else using (Font font = FlowTheme.Font(9))
                     FlowTheme.Text(g, Detail, font, FlowTheme.Secondary, new Rectangle(Width - FlowTheme.P(180), 0, FlowTheme.P(156), header), ContentAlignment.MiddleRight);
                 if (HeaderDivider) using (Pen pen = new Pen(FlowTheme.Divider)) g.DrawLine(pen, pad, header, Width - pad, header);

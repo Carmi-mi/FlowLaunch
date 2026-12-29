@@ -96,32 +96,36 @@ namespace FlowLaunch
 
         internal void OpenInlinePage(Form page, Action<DialogResult> completed)
         {
-            if (disposingComposer || IsDisposed) { page.Dispose(); return; }
-            if (inlineHost == null)
+            using (FlowTheme.BatchLayout(this))
             {
-                inlineHost = new Panel { BackColor = FlowTheme.Background, Visible = false };
-                Controls.Add(inlineHost);
-            }
-            if (inlinePages.Count == 0)
-            {
-                inlineVisibility = Controls.Cast<Control>().Where(c => c != inlineHost).ToDictionary(c => c, c => c.Visible);
-                inlineEnabled = Controls.Cast<Control>().Where(c => c != inlineHost).ToDictionary(c => c, c => c.Enabled);
-                foreach (Control control in inlineVisibility.Keys)
+                if (disposingComposer || IsDisposed) { page.Dispose(); return; }
+                if (inlineHost == null)
                 {
-                    if (IsCaption(control)) continue;
-                    if (IsSidebar(control) && managementView == null) control.Enabled = false;
-                    else control.Hide();
+                    inlineHost = new FlowPageHost { BackColor = FlowTheme.Background, Visible = false };
+                    Controls.Add(inlineHost);
                 }
+                if (inlinePages.Count == 0)
+                {
+                    inlineVisibility = Controls.Cast<Control>().Where(c => c != inlineHost).ToDictionary(c => c, c => c.Visible);
+                    inlineEnabled = Controls.Cast<Control>().Where(c => c != inlineHost).ToDictionary(c => c, c => c.Enabled);
+                    foreach (Control control in inlineVisibility.Keys)
+                    {
+                        if (IsCaption(control)) continue;
+                        if (control == managementHost && managementView != null) { control.Enabled = false; continue; }
+                        if (IsSidebar(control) && managementView == null) control.Enabled = false;
+                        else control.Hide();
+                    }
+                }
+                else ActiveInlinePage.Hide();
+                page.MinimumSize = Size.Empty; page.TopLevel = false; page.FormBorderStyle = FormBorderStyle.None;
+                page.ShowInTaskbar = false; page.AutoScaleMode = AutoScaleMode.None;
+                inlinePages.Add(new InlineState { Page = page, Completed = completed });
+                inlineHost.Controls.Add(page); page.Dock = DockStyle.Fill;
+                page.FormClosed += delegate { FinishInlinePage(page); };
+                WireInlineButtons(page, page);
+                inlineHost.Show(); inlineHost.BringToFront();
+                PerformLayout(); page.Show(); page.BringToFront(); page.Select(); Invalidate();
             }
-            else ActiveInlinePage.Hide();
-            page.MinimumSize = Size.Empty; page.TopLevel = false; page.FormBorderStyle = FormBorderStyle.None;
-            page.ShowInTaskbar = false; page.AutoScaleMode = AutoScaleMode.None;
-            inlinePages.Add(new InlineState { Page = page, Completed = completed });
-            inlineHost.Controls.Add(page); page.Dock = DockStyle.Fill;
-            page.FormClosed += delegate { FinishInlinePage(page); };
-            WireInlineButtons(page, page);
-            inlineHost.Show(); inlineHost.BringToFront();
-            PerformLayout(); page.Show(); page.BringToFront(); page.Select(); Invalidate();
         }
 
         private static void WireInlineButtons(Control container, Form page)
@@ -143,30 +147,31 @@ namespace FlowLaunch
 
         private void FinishInlinePage(Form page)
         {
-            if (disposingComposer || IsDisposed || page != ActiveInlinePage) return;
-            var state = inlinePages[inlinePages.Count - 1];
-            inlinePages.RemoveAt(inlinePages.Count - 1);
-            inlineHost.Controls.Remove(page);
-            var result = page.DialogResult;
-            if (inlinePages.Count > 0) { ActiveInlinePage.Show(); ActiveInlinePage.BringToFront(); }
-            else
+            using (FlowTheme.BatchLayout(this))
             {
-                inlineHost.Hide();
-                foreach (var entry in inlineVisibility) if (!entry.Key.IsDisposed) entry.Key.Visible = entry.Value;
-                foreach (var entry in inlineEnabled) if (!entry.Key.IsDisposed) entry.Key.Enabled = entry.Value;
-                inlineVisibility = inlineEnabled = null;
+                if (disposingComposer || IsDisposed || page != ActiveInlinePage) return;
+                var state = inlinePages[inlinePages.Count - 1];
+                inlinePages.RemoveAt(inlinePages.Count - 1);
+                inlineHost.Controls.Remove(page);
+                var result = page.DialogResult;
+                if (inlinePages.Count > 0) { ActiveInlinePage.Show(); ActiveInlinePage.BringToFront(); }
+                else
+                {
+                    inlineHost.Hide();
+                    foreach (var entry in inlineVisibility) if (!entry.Key.IsDisposed) entry.Key.Visible = entry.Value;
+                    foreach (var entry in inlineEnabled) if (!entry.Key.IsDisposed) entry.Key.Enabled = entry.Value;
+                    inlineVisibility = inlineEnabled = null;
+                }
+                PerformLayout(); Invalidate();
+                if (state.Completed != null) state.Completed(result);
+                page.Dispose();
             }
-            PerformLayout(); Invalidate();
-            if (state.Completed != null) state.Completed(result);
-            page.Dispose();
         }
 
         private void LayoutInlinePage()
         {
             if (inlineHost == null || inlinePages.Count == 0) return;
-            inlineHost.Bounds = managementView == null
-                ? new Rectangle(P(244), P(116), ClientSize.Width - P(266), ClientSize.Height - P(132))
-                : new Rectangle(P(20), P(116), ClientSize.Width - P(40), ClientSize.Height - P(132));
+            inlineHost.Bounds = new Rectangle(P(244), P(116), ClientSize.Width - P(266), ClientSize.Height - P(132));
             inlineHost.BringToFront();
         }
 
