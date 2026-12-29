@@ -10,7 +10,7 @@ FlowLaunch · 启流是一款 Windows 桌面 AI 工作流启动器。通过悬�
 
 ![FlowLaunch · 启流：工作流侧栏、模板标签、任务参数、浅色预览与投递栏](02-prompt-editor.png)
 
-[下载最新版](https://github.com/Carmi-mi/FlowLaunch/releases/latest) · [快速开始](#快速开始) · [模板与变量](#模板与变量) · [填写预设](#填写预设) · [本机管理接口](#本机管理接口) · [常见问题](#常见问题)
+[下载最新版](https://github.com/Carmi-mi/FlowLaunch-App/releases/latest) · [快速开始](#快速开始) · [模板与变量](#模板与变量) · [填写预设](#填写预设) · [本机管理接口](#本机管理接口) · [常见问题](#常见问题)
 
 ## 能做什么
 
@@ -33,7 +33,7 @@ FlowLaunch · 启流是一款 Windows 桌面 AI 工作流启动器。通过悬�
 
 ## 自动投递与适配其他 Agent
 
-底部「目标 Agent」与「客户端设置」，内置 Antigravity、Codex、ZCode。工作流未填写工作目录时，“目标项目”显示“普通会话”并禁用，只新建普通会话，不打开项目或工作区选择器。仅显式填写目录的工作流出现在项目候选中；有目录时可自动唤起、等待就绪、新建任务、选择项目并粘贴；Codex 冷启动会等待本地工作区加载，冷启动及人工确认接管后始终只粘贴。
+底部「目标 Agent」与「客户端设置」，内置 Antigravity、Codex、ZCode。工作流未填写工作目录时，“目标项目”显示“普通会话”并禁用，新建聊天后通过项目选择器解除可能继承的项目关联。仅显式填写目录的工作流出现在项目候选中；有目录时可自动唤起、等待就绪、新建任务、选择项目并粘贴；Codex 冷启动会等待本地工作区加载，冷启动自动定位成功后按所选按钮粘贴或粘贴并发送，人工确认接管后只粘贴。
 
 其他应用可选择手动点选粘贴。[客户端兼容说明](CLIENTS.md) 列出测试版本；[用 AI 适配其他 Agent](AGENT-ADAPTER-GUIDE.md) 和 [可直接交给 AI 的任务提示词](AI-ADAPTER-PROMPT.md) 提供源码入口、构建命令与验收步骤。客户端设置页也提供指南入口。仓库 `src` 为可构建源码，`tools/inspect-agent.ps1` 为只读控件检查工具。
 
@@ -41,7 +41,7 @@ FlowLaunch · 启流是一款 Windows 桌面 AI 工作流启动器。通过悬�
 
 ## 从 JANUS 升级
 
-项目已从 JANUS 更名为 **FlowLaunch · 启流**，仓库地址为 [Carmi-mi/FlowLaunch](https://github.com/Carmi-mi/FlowLaunch)，原仓库链接由 GitHub 重定向。下载 `FlowLaunch.zip`，完整解压后运行 `FlowLaunch.exe`。
+项目已从 JANUS 更名为 **FlowLaunch · 启流**，仓库地址为 [Carmi-mi/FlowLaunch-App](https://github.com/Carmi-mi/FlowLaunch-App)，原仓库链接由 GitHub 重定向。下载 `FlowLaunch.zip`，完整解压后运行 `FlowLaunch.exe`。
 
 新版默认数据目录是 `%LOCALAPPDATA%\FlowLaunch\Prompts\`。首次运行且该目录不存在时，会从 `%LOCALAPPDATA%\JANUS\Prompts\` 复制工作流、填写预设、客户端设置与悬浮球位置；保留旧目录原样，不覆盖已有新版数据。不会读取或迁移 BRAIN/ResearchDock 的个人版配置。
 
@@ -49,7 +49,7 @@ FlowLaunch · 启流是一款 Windows 桌面 AI 工作流启动器。通过悬�
 
 ## 快速开始
 
-1. 在 **[Releases](https://github.com/Carmi-mi/FlowLaunch/releases/latest)** 中下载 `FlowLaunch.zip`。
+1. 在 **[Releases](https://github.com/Carmi-mi/FlowLaunch-App/releases/latest)** 中下载 `FlowLaunch.zip`。
 2. 将压缩包完整解压到固定目录，双击 `FlowLaunch.exe`。
 3. 在轮盘中选择 `WRITING`，打开“内容整理示例”。
 4. 选择输出语言，按需选择表达风格，填写整理要求与输入内容，检查下方预览；点击预览框可展开编辑。

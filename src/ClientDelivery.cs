@@ -154,7 +154,7 @@ namespace FlowLaunch
                 var use=new FlowButton("使用此窗口") { Primary=true,DialogResult=DialogResult.OK,Enabled=false,Bounds=new Rectangle(FlowTheme.P(470),FlowTheme.P(78),FlowTheme.P(150),FlowTheme.P(36)) };
                 var cancel=new FlowButton("取消") { DialogResult=DialogResult.Cancel,Bounds=new Rectangle(FlowTheme.P(350),FlowTheme.P(78),FlowTheme.P(100),FlowTheme.P(36)) };
                 choice.SelectedIndexChanged+=delegate{use.Enabled=choice.SelectedIndex>=0;};form.Controls.Add(choice);form.Controls.Add(use);form.Controls.Add(cancel);form.CancelButton=cancel;
-                if(await InlinePages.ShowAsync(owner,form)!=DialogResult.OK)throw new InvalidOperationException("已取消，填写内容已保留。");
+                if(await InlinePages.ShowAsync(owner,form)!=DialogResult.OK)throw new HandoffCancelled();
                 return choice.SelectedItem as ClientWindow;
             }
         }
@@ -263,6 +263,7 @@ namespace FlowLaunch
         Task<bool> WaitForWorkspaceReady();
         Task<bool> WaitForCodexReady(bool emptyComposer);
         Task<bool> WaitForConversationReady();
+        Task<bool> SelectNoProject(string label);
         Task ConfirmConversation(bool startupBlocked);
         Task Key(string key);
         Task<bool> FilterProjects(string text);
@@ -281,7 +282,11 @@ namespace FlowLaunch
             // picker for those too, while preserving explicit custom shortcuts.
             return profile.id=="zcode_desktop" && string.IsNullOrWhiteSpace(profile.openProjectKey) && (string.IsNullOrWhiteSpace(profile.openFolderKey) || profile.openFolderKey=="Ctrl+O");
         }
-        internal static bool MaySend(bool requested,bool coldStart) { return requested && !coldStart; }
+
+        internal static string NoProjectLabel(ClientProfile profile)
+        {
+            return profile.id == "antigravity_app" ? "不关联项目" : "不在项目中工作";
+        }
         internal static void ValidateProject(string path)
         {
             if(string.IsNullOrWhiteSpace(path) || !Path.IsPathRooted(path) || !Directory.Exists(path)) throw new ArgumentException("请选择存在的本地项目目录。");
@@ -296,7 +301,7 @@ namespace FlowLaunch
             if (hasProject) { ValidateProject(projectPath); projectName = ProjectName(projectPath, projectName); }
             if(string.IsNullOrWhiteSpace(body) || Encoding.UTF8.GetByteCount(body)>1000000 || body.IndexOf('\0')>=0)throw new ArgumentException("待粘贴正文为空、超过 1 MB 或含有空字符。");
             await session.Ready();
-            bool maySend=MaySend(send,session.ColdStart);
+            bool maySend=send;
             if (!hasProject)
             {
                 if (!await session.WaitForWorkspaceReady())
@@ -305,9 +310,15 @@ namespace FlowLaunch
                 }
                 else
                 {
-                    // No project or workspace navigation, and no forced switch into a project-specific mode.
+                    // New chat can inherit the active project even with an empty composer.
                     await session.NewChat();
-                    if (!await session.WaitForConversationReady()) { await session.ConfirmConversation(false); maySend = false; }
+                    if (!await session.WaitForConversationReady() ||
+                        !await session.SelectNoProject(NoProjectLabel(profile)) ||
+                        !await session.WaitForConversationReady())
+                    {
+                        await session.ConfirmConversation(false);
+                        maySend = false;
+                    }
                 }
             }
             else if(session.ColdStart && !await session.WaitForWorkspaceReady()) {
@@ -383,16 +394,18 @@ namespace FlowLaunch
         private readonly string client;
         private readonly string path;
         private string stage="starting";
-        internal ClientDeliveryTrace(string client)
-        {this.client=client;path=Path.Combine(FlowProfile.DataDirectory,"client-delivery-last.json");Record(stage);}
-        internal void Record(string next) {stage=next;Write(null);}
+        private readonly bool sendRequested;
+        private bool sendKeyIssued;
+        internal ClientDeliveryTrace(string client, bool sendRequested)
+        {this.client=client;this.sendRequested=sendRequested;path=Path.Combine(FlowProfile.DataDirectory,"client-delivery-last.json");Record(stage);}
+        internal void Record(string next) {stage=next;if(next=="send-key-issued")sendKeyIssued=true;Write(null);}
         internal void Failed(Exception error) {Write(error.GetType().Name);}
         private void Write(string error)
         {
             try {
                 Directory.CreateDirectory(Path.GetDirectoryName(path));
                 string temp=path+".tmp";
-                File.WriteAllText(temp,new JavaScriptSerializer().Serialize(new {client=client,stage=stage,error_type=error,updated_at_utc=DateTime.UtcNow.ToString("o")}),new UTF8Encoding(false));
+                File.WriteAllText(temp,new JavaScriptSerializer().Serialize(new {client=client,stage=stage,send_requested=sendRequested,send_key_issued=sendKeyIssued,error_type=error,updated_at_utc=DateTime.UtcNow.ToString("o")}),new UTF8Encoding(false));
                 if(File.Exists(path))File.Replace(temp,path,null);else File.Move(temp,path);
             }catch(IOException){}catch(UnauthorizedAccessException){}
         }
@@ -518,7 +531,8 @@ namespace FlowLaunch
             if(clipboard==null)clipboard=await ClipboardLease.Capture(owner.Handle);await clipboard.WriteNext(text);
             await Wait(150);await clipboard.VerifyReplacement();await Key("Ctrl+V");await Wait(500);
         }
-        public async Task<bool> OpenComposerProjectPicker()
+        public Task<bool> OpenComposerProjectPicker() { return OpenComposerProjectPicker(true); }
+        private async Task<bool> OpenComposerProjectPicker(bool focusSearch)
         {
             ClientWindows.Check(target);AgentDelivery.EnsureNotCancelled(owner);projectMenu=null;ProjectPickerDiagnostic="trigger";
             try {
@@ -537,6 +551,7 @@ namespace FlowLaunch
                 await Wait(profile.afterShortcut);ClientWindows.Check(target);
                 var menus=root.FindAll(TreeScope.Descendants,new PropertyCondition(AutomationElement.ControlTypeProperty,ControlType.Menu)).Cast<AutomationElement>().Where(e=>!e.Current.IsOffscreen && ProjectMenuNames.Contains(e.Current.Name)).ToList();
                 if(menus.Count!=1)return false;
+                if (!focusSearch) { projectMenu=menus[0]; return true; }
                 ProjectPickerDiagnostic="search";
                 var edits=menus[0].FindAll(TreeScope.Descendants,new PropertyCondition(AutomationElement.ControlTypeProperty,ControlType.Edit)).Cast<AutomationElement>().Where(e=>!e.Current.IsOffscreen && e.Current.IsEnabled && !e.Current.IsPassword).ToList();
                 if(edits.Count!=1 || !edits[0].TryGetCurrentPattern(ValuePattern.Pattern,out pattern) || ((ValuePattern)pattern).Current.IsReadOnly)return false;
@@ -545,6 +560,135 @@ namespace FlowLaunch
                 if(!await ClickEditor(edits[0]))return false;
                 projectMenu=menus[0];ProjectPickerDiagnostic="ready";return true;
             }catch(ElementNotAvailableException e){ProjectPickerDiagnostic+=": "+e.Message;return false;}catch(COMException e){ProjectPickerDiagnostic+=": "+e.Message;return false;}catch(InvalidOperationException e){ClientWindows.Check(target);AgentDelivery.EnsureNotCancelled(owner);ProjectPickerDiagnostic+=": "+e.Message;return false;}
+        }
+        private static List<AutomationElement> NoProjectOptions(AutomationElement scope, string label, bool includeOffscreen = false)
+        {
+            // Only inspect the fixed actions in the unfiltered picker. These are not project search results.
+            Condition names = new PropertyCondition(AutomationElement.NameProperty, label);
+            if (label == "不关联项目")
+                names = new OrCondition(names, new PropertyCondition(AutomationElement.NameProperty, "未关联项目"));
+            return scope.FindAll(TreeScope.Descendants, names).Cast<AutomationElement>().Where(e => {
+                var info = e.Current;
+                var type = info.ControlType;
+                return (includeOffscreen || !info.IsOffscreen) && (type == ControlType.ListItem || type == ControlType.MenuItem ||
+                    type == ControlType.CheckBox || type == ControlType.Button || type == ControlType.RadioButton);
+            }).ToList();
+        }
+        private async Task<bool> ClearRetainedProjectFilter(AutomationElement scope, bool menu)
+        {
+            var edits = scope.FindAll(TreeScope.Descendants, new OrCondition(
+                new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Edit),
+                new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.ComboBox)))
+                .Cast<AutomationElement>().Where(e => {
+                    var info = e.Current;
+                    if (info.IsOffscreen || !info.IsEnabled || info.IsPassword) return false;
+                    string name = (info.Name ?? "").ToLowerInvariant();
+                    return (menu || name.Contains("项目") || name.Contains("project")) &&
+                        (name.Contains("搜索") || name.Contains("search") || name.Contains("筛选") || name.Contains("filter"));
+                }).ToList();
+            object pattern;
+            if (edits.Count != 1 || !edits[0].TryGetCurrentPattern(ValuePattern.Pattern, out pattern)) return false;
+            var filter = (ValuePattern)pattern;
+            if (filter.Current.IsReadOnly || string.IsNullOrEmpty(filter.Current.Value)) return false;
+            ClientWindows.Check(target);
+            AgentDelivery.EnsureNotCancelled(owner);
+            filter.SetValue(string.Empty);
+            await Wait(profile.afterShortcut);
+            ClientWindows.Check(target);
+            return string.IsNullOrEmpty(filter.Current.Value);
+        }
+        public async Task<bool> SelectNoProject(string label)
+        {
+            Report("clearing-inherited-project");
+            ClientWindows.Check(target);
+            AgentDelivery.EnsureNotCancelled(owner);
+            try {
+                var root = AutomationElement.FromHandle(target.Handle);
+                bool menu = ClientDelivery.UsesZCodeComposer(profile);
+                AutomationElement scope;
+                if (menu) {
+                    if (!await OpenComposerProjectPicker(false)) return false;
+                    scope = projectMenu;
+                } else {
+                    if (string.IsNullOrWhiteSpace(profile.openProjectKey)) return false;
+                    // Codex can show the same caption on the composer and in the popup.
+                    bool existingCaption = NoProjectOptions(root, label).Count != 0;
+                    await Key(profile.openProjectKey);
+                    await Wait(profile.afterShortcut);
+                    scope = null;
+                    var opening = Stopwatch.StartNew();
+                    do {
+                        ClientWindows.Check(target);
+                        var focused = AutomationElement.FocusedElement;
+                        if (focused != null && focused.Current.ProcessId == (int)target.Pid)
+                            scope = ProjectPopup(focused);
+                        if (scope != null) break;
+                        await Wait(120);
+                    } while (opening.ElapsedMilliseconds < 1200);
+                    if (scope == null && existingCaption) return false;
+                    if (scope == null) scope = root;
+                }
+                ClientWindows.Check(target);
+                bool popup = scope != root;
+                var popupId = popup ? scope.GetRuntimeId() : null;
+                var options = NoProjectOptions(scope, label, popup);
+                if (options.Count == 0 && popup && await ClearRetainedProjectFilter(scope, menu))
+                    options = NoProjectOptions(scope, label, true);
+                var timer = Stopwatch.StartNew();
+                while (options.Count == 0 && timer.ElapsedMilliseconds < 1500) {
+                    await Wait(120);
+                    ClientWindows.Check(target);
+                    options = NoProjectOptions(scope, label, popup);
+                }
+                if (options.Count != 1 || !options[0].Current.IsEnabled) return false;
+                var option = options[0];
+                object pattern;
+                if (option.Current.IsOffscreen) {
+                    if (!option.TryGetCurrentPattern(ScrollItemPattern.Pattern, out pattern)) return false;
+                    ClientWindows.Check(target);
+                    AgentDelivery.EnsureNotCancelled(owner);
+                    ((ScrollItemPattern)pattern).ScrollIntoView();
+                    for (int i = 0; i < 10 && option.Current.IsOffscreen; i++) await Wait(100);
+                    if (option.Current.IsOffscreen || !option.Current.IsEnabled) return false;
+                }
+                ClientWindows.Check(target);
+                AgentDelivery.EnsureNotCancelled(owner);
+                if (option.TryGetCurrentPattern(TogglePattern.Pattern, out pattern)) {
+                    var toggle = (TogglePattern)pattern;
+                    if (toggle.Current.ToggleState == ToggleState.On) await Key("Esc");
+                    else if (toggle.Current.ToggleState == ToggleState.Off) toggle.Toggle();
+                    else return false;
+                } else if (option.TryGetCurrentPattern(InvokePattern.Pattern, out pattern)) {
+                    ((InvokePattern)pattern).Invoke();
+                } else if (option.TryGetCurrentPattern(SelectionItemPattern.Pattern, out pattern)) {
+                    // A highlighted list row may only be the keyboard cursor, not a committed choice.
+                    ((SelectionItemPattern)pattern).Select();
+                    await Wait(150);
+                    ClientWindows.Check(target);
+                    var remaining = NoProjectOptions(scope, label);
+                    if (remaining.Count != 0) {
+                        if (remaining.Count != 1 || !Automation.Compare(remaining[0], option)) return false;
+                        option.SetFocus();
+                        if (!Automation.Compare(AutomationElement.FocusedElement, option)) return false;
+                        await Key("Enter");
+                    }
+                } else return false;
+                await Wait(profile.afterProjectSelect);
+                ClientWindows.Check(target);
+                if (popup) {
+                    // Check the original popup, not the newly updated composer button.
+                    var kind = menu ? ControlType.Menu : ControlType.Window;
+                    var open = root.FindAll(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, kind));
+                    if (open.Cast<AutomationElement>().Any(e => !e.Current.IsOffscreen && e.GetRuntimeId().SequenceEqual(popupId))) return false;
+                } else if (NoProjectOptions(root, label).Count != 0) return false;
+                if (menu && root.FindAll(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Menu))
+                    .Cast<AutomationElement>().Any(e => !e.Current.IsOffscreen && ProjectMenuNames.Contains(e.Current.Name))) return false;
+                projectMenu = null;
+                Report("no-project-selected");
+                return true;
+            } catch (ElementNotAvailableException) { return false; }
+            catch (COMException) { return false; }
+            catch (InvalidOperationException) { ClientWindows.Check(target); AgentDelivery.EnsureNotCancelled(owner); return false; }
         }
         public async Task<bool> FilterProjects(string text)
         {
@@ -683,8 +827,8 @@ namespace FlowLaunch
         public async Task ConfirmProject(string projectPath,bool newChat,string projectName)
         {
             Report("confirming-project"+(ProjectSearchDiagnostic==null?"":":"+ProjectSearchDiagnostic));
-            using(var confirmation=new ProjectHandoff(profile.displayName,projectPath,startupNeedsAttention,projectName)) {
-                if(await InlinePages.ShowAsync(owner,confirmation)!=DialogResult.OK)throw new InvalidOperationException("已取消，填写内容已保留。");
+            using(var confirmation=new ProjectHandoff(profile.displayName,projectPath,startupNeedsAttention,projectName,profile.openProjectKey)) {
+                if(await InlinePages.ShowAsync(owner,confirmation)!=DialogResult.OK)throw new HandoffCancelled();
             }
             await ClientWindows.Activate(target);
             if(newChat)await NewChat();
@@ -692,8 +836,8 @@ namespace FlowLaunch
         public async Task ConfirmConversation(bool startupBlocked)
         {
             Report("confirming-conversation");
-            using (var confirmation = new ConversationHandoff(profile.displayName, startupBlocked))
-                if (await InlinePages.ShowAsync(owner, confirmation) != DialogResult.OK) throw new InvalidOperationException("已取消，填写内容已保留。");
+            using (var confirmation = new ConversationHandoff(profile.displayName, startupBlocked, ClientDelivery.NoProjectLabel(profile), profile.openProjectKey, WorkspaceDiagnostic))
+                if (await InlinePages.ShowAsync(owner, confirmation) != DialogResult.OK) throw new HandoffCancelled();
             await ClientWindows.Activate(target);
         }
         public async Task NewChat() { await Key(profile.newChatKey);await Wait(profile.afterProjectSelect); }
@@ -774,7 +918,7 @@ namespace FlowLaunch
                 // explicitly picks its input. Reject every other application's window.
                 await AgentDelivery.PickAndPasteForClient(owner,text,pasteKey,sendKey,delay,target.Handle,target.Pid,clipboard,delegate(ClipboardLease value){clipboard=value;},delegate{bodyMayHaveStarted=true;});
             }
-            Report("body-pasted");
+            Report(sendKey == null ? "body-pasted" : "send-key-issued");
         }
         internal async Task DisposeClipboard()
         {
@@ -784,34 +928,97 @@ namespace FlowLaunch
         }
     }
 
-    internal sealed class ConversationHandoff : Form
+    internal sealed class HandoffCancelled : InvalidOperationException
     {
-        internal ConversationHandoff(string client, bool startupBlocked)
+        internal HandoffCancelled() : base("已取消，填写内容已保留。") {}
+    }
+
+    internal class DeliveryNotice : Form
+    {
+        private static int P(int n) { return FlowTheme.P(n); }
+        private readonly string client, heading, hint;
+        private readonly bool failure;
+        internal readonly Size CardSize;
+
+        internal DeliveryNotice(string client, string heading, string body, string hint, string action = null)
         {
-            Text = "FlowLaunch · 启流 · 确认普通会话"; BackColor = FlowTheme.Background; Font = FlowTheme.Font(10);
-            Size = new Size(FlowTheme.P(680), FlowTheme.P(320)); StartPosition = FormStartPosition.CenterParent;
-            var label = new Label { Dock = DockStyle.Fill, Padding = new Padding(FlowTheme.P(24)), Text = client + "\r\n\r\n" +
-                (startupBlocked ? "客户端可能仍在加载，或有登录、更新提示。请先处理提示并新建普通会话。" : "尚未确认空白的普通会话输入框，请在客户端新建普通会话并确认输入框为空。") +
-                "\r\n\r\n本工作流未设置工作目录，不选择项目。本次仅粘贴，不自动发送。" };
-            var footer = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = FlowTheme.P(66), FlowDirection = FlowDirection.RightToLeft, Padding = new Padding(FlowTheme.P(12)) };
-            var next = new FlowButton("会话已建好，仅粘贴") { DialogResult = DialogResult.OK, Primary = true, Size = new Size(FlowTheme.P(200), FlowTheme.P(38)) };
-            var cancel = new FlowButton("取消") { DialogResult = DialogResult.Cancel, Size = new Size(FlowTheme.P(90), FlowTheme.P(38)) };
-            footer.Controls.Add(next); footer.Controls.Add(cancel); Controls.Add(label); Controls.Add(footer); CancelButton = cancel;
+            this.client = client;
+            this.heading = heading;
+            this.hint = hint;
+            failure = action == null;
+            Text = "FlowLaunch · 启流 · " + heading;
+            AccessibleName = heading + " " + client;
+            AutoScaleMode = AutoScaleMode.None;
+            Font = FlowTheme.Font(10);
+            BackColor = FlowTheme.Panel;
+            ForeColor = FlowTheme.Ink;
+            StartPosition = FormStartPosition.CenterParent;
+            FormBorderStyle = FormBorderStyle.FixedDialog;
+            MaximizeBox = MinimizeBox = false;
+            DoubleBuffered = true;
+            int width = P(590), textWidth = width - P(84);
+            int lines = TextRenderer.MeasureText(body, Font, new Size(textWidth, int.MaxValue),
+                TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix | TextFormatFlags.TextBoxControl).Height;
+            int height = Math.Max(P(72), Math.Min(P(198), lines + P(30)));
+            CardSize = ClientSize = new Size(width, P(186) + height);
+            var message = new Label { Text = body, UseMnemonic = false, BackColor = FlowTheme.Preview,
+                ForeColor = FlowTheme.Ink, TextAlign = ContentAlignment.MiddleLeft,
+                Bounds = new Rectangle(P(42), P(75), textWidth, height) };
+            if (lines > height - P(16) || body.Split(' ', '\n').Any(word => TextRenderer.MeasureText(word, Font).Width > textWidth)) {
+                var details = new TextBox { Text = body, Multiline = true, ReadOnly = true, WordWrap = true,
+                    BorderStyle = BorderStyle.None, ForeColor = FlowTheme.Ink, BackColor = FlowTheme.Preview,
+                    ScrollBars = ScrollBars.Vertical, Bounds = new Rectangle(P(42), P(86), textWidth, height-P(22)) };
+                Controls.Add(details);
+            } else Controls.Add(message);
+            var cancel = new FlowButton(failure ? "返回填写" : "取消") {
+                DialogResult = DialogResult.Cancel, Primary = failure, Outline = !failure,
+                Bounds = new Rectangle(width-P(failure ? 144 : 322), ClientSize.Height-P(60), P(failure ? 118 : 94), P(36)) };
+            Controls.Add(cancel);
+            CancelButton = cancel;
+            if (!failure) Controls.Add(new FlowButton(action) { Primary = true, DialogResult = DialogResult.OK,
+                Bounds = new Rectangle(width-P(216), ClientSize.Height-P(60), P(190), P(36)) });
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            base.OnPaint(e);
+            var g = e.Graphics;
+            g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            var accent = failure ? FlowTheme.Danger : FlowTheme.GoldLight;
+            using (var pen = new Pen(FlowTheme.InputBorder))
+            using (var edge = FlowTheme.Round(new RectangleF(0,0,Width-1,Height-1),P(12))) g.DrawPath(pen, edge);
+            using (var fill = new SolidBrush(failure ? Color.FromArgb(255,237,235) : FlowTheme.Hover))
+                g.FillEllipse(fill, P(26), P(20), P(36), P(36));
+            using (var bold = FlowTheme.Font(13,FontStyle.Bold)) {
+                FlowTheme.Text(g, failure ? "!" : "↗", bold, accent, new Rectangle(P(26),P(19),P(36),P(36)), ContentAlignment.MiddleCenter);
+                FlowTheme.Text(g, heading, bold, FlowTheme.Ink, new Rectangle(P(74),P(17),Width-P(250),P(42)),ContentAlignment.MiddleLeft);
+            }
+            FlowTheme.Text(g,client,Font,FlowTheme.Secondary,new Rectangle(Width-P(172),P(18),P(146),P(40)),ContentAlignment.MiddleRight);
+            using (var fill = new SolidBrush(FlowTheme.Preview))
+            using (var area = FlowTheme.Round(new RectangleF(P(26),P(75),Width-P(52),Height-P(186)),P(7))) g.FillPath(fill, area);
+            using (var small = FlowTheme.Font(9))
+                FlowTheme.Text(g,hint,small,FlowTheme.Secondary,new Rectangle(P(26),Height-P(108),Width-P(52),P(36)),ContentAlignment.MiddleLeft);
         }
     }
 
-    internal sealed class ProjectHandoff : Form
+    internal sealed class ConversationHandoff : DeliveryNotice
     {
-        internal ProjectHandoff(string client,string path,bool cold,string projectName=null)
-        {
-            Text="FlowLaunch · 启流 · 确认项目";AccessibleName=Text;FlowTheme.DarkWindow(this);BackColor=FlowTheme.Background;ForeColor=FlowTheme.Ink;Font=FlowTheme.Font(10);
-            Size=new Size(FlowTheme.P(620),FlowTheme.P(300));StartPosition=FormStartPosition.CenterScreen;TopMost=true;FormBorderStyle=FormBorderStyle.FixedDialog;MaximizeBox=MinimizeBox=false;
-            var label=new Label { Dock=DockStyle.Fill,Padding=new Padding(24),Text=client+"\r\n\r\n"+(cold?"尚未确认客户端已就绪，可能仍在加载或有登录、更新提示。请先处理并打开以下项目；本次仅粘贴。":"未能自动确认目标项目，请在客户端选择以下项目后继续；本次仅粘贴，不自动发送。")+"\r\n\r\n项目："+ClientDelivery.ProjectName(path,projectName)+"\r\n目录："+path,AutoEllipsis=true };
-            var footer=new FlowLayoutPanel { Dock=DockStyle.Bottom,Height=FlowTheme.P(66),FlowDirection=FlowDirection.RightToLeft,Padding=new Padding(12) };
-            var next=new FlowButton("项目已选好，仅粘贴") { DialogResult=DialogResult.OK,Primary=true,Size=new Size(FlowTheme.P(190),FlowTheme.P(38)) };
-            var cancel=new FlowButton("取消") { DialogResult=DialogResult.Cancel,Size=new Size(FlowTheme.P(90),FlowTheme.P(38)) };
-            footer.Controls.Add(next);footer.Controls.Add(cancel);Controls.Add(label);Controls.Add(footer);CancelButton=cancel;
-        }
+        internal ConversationHandoff(string client, bool startupBlocked, string labelText, string key = null, string diagnostic = null)
+            : base(client, startupBlocked ? "请先完成客户端启动" : "请确认普通会话",
+                (startupBlocked ? "处理登录或更新提示，再新建聊天。" :
+                    diagnostic != null && diagnostic != "客户端工作区已就绪" ? "未能确认空白输入框，请检查新聊天。" : "未能确认新聊天已解除项目关联。") +
+                "\r\n\r\n打开项目列表" + (string.IsNullOrEmpty(key) ? "" : "（" + key + "）") + "，直接选择" +
+                (labelText == "不关联项目" ? "“未关联项目”或“不关联项目”。" : "“" + labelText + "”。"),
+                "确认输入框为空后继续。本次仅粘贴，不会自动发送。", "会话已建好，仅粘贴") {}
+    }
+
+    internal sealed class ProjectHandoff : DeliveryNotice
+    {
+        internal ProjectHandoff(string client,string path,bool cold,string projectName=null,string key=null)
+            : base(client,cold ? "请先完成客户端启动" : "请手动选择项目",
+                (cold ? "处理登录或更新提示，再打开目标项目。" : "请在项目列表" + (string.IsNullOrEmpty(key) ? "" : "（" + key + "）") + "中选择以下项目。") +
+                "\r\n\r\n项目：" + ClientDelivery.ProjectName(path,projectName) + "\r\n目录：" + path + "\r\n本次仅粘贴，不会自动发送。",
+                "请核对项目名称和目录，确认后继续。","项目已选好，仅粘贴") {}
     }
 
     internal sealed class DeliveryProject

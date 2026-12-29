@@ -18,12 +18,13 @@ namespace FlowLaunch
         private sealed class Session : IClientDeliverySession
         {
             internal readonly List<string> Events = new List<string>();
-            internal bool Cold, WorkspaceReady = true, ComposerReady = true, Cancel, FailReady, FailNewChat;
+            internal bool Detached = true, FinalReady = true, Cold, WorkspaceReady = true, ComposerReady = true, Cancel, FailReady, FailNewChat;
             internal string Body, Sent;
             public bool ColdStart { get { return Cold; } }
             public Task Ready() { Events.Add("ready"); if (FailReady) throw new InvalidOperationException("focus changed"); return Task.FromResult(0); }
             public Task<bool> WaitForWorkspaceReady() { Events.Add("workspace-ready"); return Task.FromResult(WorkspaceReady); }
-            public Task<bool> WaitForConversationReady() { Events.Add("conversation-ready"); return Task.FromResult(ComposerReady); }
+            public Task<bool> SelectNoProject(string label) { Events.Add("detach:" + label); return Task.FromResult(Detached); }
+            public Task<bool> WaitForConversationReady() { Events.Add("conversation-ready"); return Task.FromResult(ComposerReady && (FinalReady || !Events.Any(e => e.StartsWith("detach:")))); }
             public Task ConfirmConversation(bool startupBlocked) { Events.Add("confirm-conversation:" + startupBlocked); if (Cancel) throw new InvalidOperationException("cancelled"); return Task.FromResult(0); }
             public Task NewChat() { Events.Add("new-chat"); if (FailNewChat) throw new InvalidOperationException("new chat failed"); return Task.FromResult(0); }
             public Task Key(string key) { Events.Add("key:" + key); return Task.FromResult(0); }
@@ -31,7 +32,7 @@ namespace FlowLaunch
             public Task PasteBody(string body, string paste, string send, int delay) { Events.Add("body"); Body = body; Sent = send; return Task.FromResult(0); }
             public Task<bool> WaitForCodexReady(bool empty) { throw new Exception("Ordinary conversations must not force a project-specific mode"); }
             public Task<bool> FilterProjects(string text) { throw new Exception("Ordinary conversations must not search projects"); }
-            public Task<bool> OpenComposerProjectPicker() { throw new Exception("Ordinary conversations must not open project menus"); }
+            public Task<bool> OpenComposerProjectPicker() { throw new Exception("Ordinary conversations must not open a project search"); }
             public Task<bool> SelectProject(string path, string name) { throw new Exception("Ordinary conversations must not select projects"); }
             public Task ConfirmProject(string path, bool newChat, string name) { throw new Exception("Ordinary conversations must not use project confirmation"); }
         }
@@ -47,7 +48,9 @@ namespace FlowLaunch
                             Check(session.Events.Count(e => e == "new-chat") == 1, profile.id + " creates exactly one ordinary conversation");
                             Check(session.Events.IndexOf("workspace-ready") < session.Events.IndexOf("new-chat") && session.Events.IndexOf("new-chat") < session.Events.IndexOf("conversation-ready"), "Readiness precedes creation, then the new empty composer is checked");
                             Check(session.Events.Where(e => e.StartsWith("key:")).All(e => e == "key:" + profile.focusInputKey), "No project, folder or mode shortcuts are emitted");
-                            Check(session.Body == "正文\r\n{{literal}} 🧭" && session.Sent == (send && !cold ? "Enter" : null), "Ordinary routing keeps the exact body and cold-start send gate");
+                            string label = profile.id == "antigravity_app" ? "不关联项目" : "不在项目中工作";
+                            Check(session.Events.Skip(2).Take(4).SequenceEqual(new[] { "new-chat", "conversation-ready", "detach:" + label, "conversation-ready" }), "Clear inherited project before trusting a blank draft");
+                            Check(session.Body == "正文\r\n{{literal}} 🧭" && session.Sent == (send ? "Enter" : null), "Ordinary routing keeps the exact body and requested send action across startup modes");
                         }
             foreach (var profile in ClientProfileStore.Defaults())
                 foreach (bool workspace in new[] { false, true })
@@ -62,6 +65,15 @@ namespace FlowLaunch
                             Check(session.Events.Count(e => e == "new-chat") == (workspace ? 1 : 0), "No navigation occurs before blocked-startup acknowledgement");
                             Check(session.Sent == null && session.Body == (cancel ? null : "ordinary"), "Manual acknowledgement is paste-only and cancellation never pastes");
                         }
+            foreach (var profile in ClientProfileStore.Defaults())
+                foreach (bool cancel in new[] { false, true })
+                foreach (bool detached in new[] { false, true })
+                {
+                    var session = new Session { Detached = detached, FinalReady = false, Cancel = cancel };
+                    try { await ClientDelivery.Run(session, profile, null, "ordinary", "Ctrl+V", true, "Enter", 100); }
+                    catch (InvalidOperationException) { if (!cancel) throw; }
+                    Check(session.Events.Contains("confirm-conversation:False") && session.Sent == null && session.Body == (cancel ? null : "ordinary"), "Unconfirmed detach or nonempty final composer never automatically sends");
+                }
             foreach (string path in new[] { "relative-project", Path.Combine(root, "missing-project") })
             {
                 var session = new Session(); bool refused = false;
@@ -136,7 +148,7 @@ namespace FlowLaunch
                 Call(form, "LoadDeliveryTargets");
                 Check(target.Enabled && ((DeliveryProject)target.SelectedItem).Name == "PROJECT_A", "Adding a directory re-enables project selection without recreating the window");
                 IntPtr handle = form.Handle;
-                var cancelled = InlinePages.ShowAsync(form, new ConversationHandoff("Fixture", true));
+                var cancelled = InlinePages.ShowAsync(form, new ConversationHandoff("Fixture", true, "不关联项目"));
                 Check(form.ActiveInlinePage is ConversationHandoff && !form.ActiveInlinePage.TopLevel && form.ActiveInlinePage.TopLevelControl == form, "Ordinary-conversation handoff uses the existing window");
                 form.CloseInlinePage(DialogResult.Cancel);
                 Check(cancelled.IsCompleted && cancelled.Result == DialogResult.Cancel && form.Handle == handle, "Canceling ordinary-conversation confirmation preserves the root window");

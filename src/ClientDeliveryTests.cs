@@ -23,6 +23,7 @@ namespace FlowLaunch
             public Task Ready(){Events.Add("ready");if(FailReady)throw new InvalidOperationException("fixture ready failed");return Task.FromResult(0);}
             public Task<bool> WaitForWorkspaceReady(){Events.Add("workspace-ready");return Task.FromResult(WorkspaceReady);}
             public Task<bool> WaitForCodexReady(bool emptyComposer){Events.Add(emptyComposer?"codex-composer":"codex-mode");return Task.FromResult(emptyComposer?ComposerReady:ModeReady);}
+            public Task<bool> SelectNoProject(string label){throw new Exception("Project route cannot detach the project");}
             public Task<bool> WaitForConversationReady(){Events.Add("conversation-ready");return Task.FromResult(ComposerReady);}
             public Task ConfirmConversation(bool startupBlocked){Events.Add("confirm-conversation:"+startupBlocked);if(CancelConfirmation)throw new InvalidOperationException("cancelled");return Task.FromResult(0);}
             public Task Key(string key){Events.Add("key:"+key);if(FailKey)throw new InvalidOperationException("fixture focus changed");return Task.FromResult(0);}
@@ -40,7 +41,7 @@ namespace FlowLaunch
             var profiles=ClientProfileStore.Defaults();ClientProfileStore.Validate(profiles);Check(profiles.Count==3,"three validated defaults");
             foreach(var p in profiles)foreach(bool cold in new[]{false,true})foreach(bool send in new[]{false,true})foreach(bool selected in new[]{false,true}) {
                 var s=new Session {Cold=cold,Select=selected};await ClientDelivery.Run(s,p,folder,"正文\r\n{{literal}} 🧭","Ctrl+V",send,"Enter",300);
-                Check(s.Sent==(send&&!cold&&selected?"Enter":null),p.id+" cold/send gate");
+                Check(s.Sent==(send&&selected?"Enter":null),p.id+" automatic project send gate");
                 Check(s.Body=="正文\r\n{{literal}} 🧭",p.id+" exact body");
                 Check(s.Events.Last()=="body",p.id+" body last");
                 if(cold) {

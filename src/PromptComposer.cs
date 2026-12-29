@@ -282,8 +282,8 @@ namespace FlowLaunch
             deliveryProject.Placeholder = hasWorkflowProject ? "选择项目" : "普通会话";
             if (profile != null && sendKey.Items.Contains(profile.sendKey)) sendKey.Text = profile.sendKey;
             status.Text = profile == null ? "点击粘贴后，再选择目标输入框" : hasWorkflowProject
-                ? "将打开目标项目的新会话；无法确认项目时等待选择，冷启动仅粘贴"
-                : "未设置工作目录，将新建普通会话，不选择项目；冷启动仅粘贴";
+                ? "将打开目标项目的新会话；需手动确认项目时仅粘贴"
+                : "未设置工作目录，将新建普通会话，需手动确认会话时仅粘贴";
         }
         private DeliveryProject ResolveDeliveryProject()
         {
@@ -920,7 +920,7 @@ namespace FlowLaunch
             Hide();
             try {
                 if(profile!=null) {
-                    deliveryTrace=new ClientDeliveryTrace(profile.id);
+                    deliveryTrace=new ClientDeliveryTrace(profile.id,send);
                     await ClientDelivery.Deliver(this,profile,project == null ? null : project.Path,text,pasteCombo,send,sendCombo,wait,project == null ? null : project.Name,deliveryTrace.Record);
                     deliveryTrace.Record("completed");
                 }
@@ -935,7 +935,10 @@ namespace FlowLaunch
                 if (!IsDisposed)
                 {
                     status.Text = e.Message; Show(); Activate();
-                    InlinePages.Message(this,consumed ? "请先检查目标输入框" : "自动粘贴未完成",e.Message);
+                    if (!(e is HandoffCancelled))
+                        InlinePages.Show(this, new DeliveryNotice(profile == null ? "手动点选" : profile.displayName,
+                            consumed ? "请先检查目标输入框" : "自动粘贴未完成", e.Message,
+                            consumed ? "正文可能已经粘贴，请核对后再决定是否重试。" : "填写内容已保留。返回后可重新投递或复制正文。"));
                 }
             }
             finally { delivering = false; }

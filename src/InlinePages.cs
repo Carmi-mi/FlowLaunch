@@ -106,6 +106,20 @@ namespace FlowLaunch
                 }
                 if (inlinePages.Count == 0)
                 {
+                    if (page is DeliveryNotice)
+                    {
+                        // Freeze only this form while the acknowledgement is active.
+                        var background = new Bitmap(ClientSize.Width, ClientSize.Height);
+                        try {
+                            DrawToBitmap(background, ClientRectangle);
+                            using (var g = Graphics.FromImage(background))
+                            using (var shade = new SolidBrush(Color.FromArgb(86, 19, 40, 54)))
+                                g.FillRectangle(shade, ClientRectangle);
+                            inlineHost.BackgroundImageLayout = ImageLayout.Stretch;
+                            inlineHost.BackgroundImage = background.Clone(new Rectangle(1,P(32),ClientSize.Width-2,ClientSize.Height-P(32)-1),background.PixelFormat);
+                            background.Dispose();
+                        } catch (ArgumentException) { background.Dispose(); }
+                    }
                     inlineVisibility = Controls.Cast<Control>().Where(c => c != inlineHost).ToDictionary(c => c, c => c.Visible);
                     inlineEnabled = Controls.Cast<Control>().Where(c => c != inlineHost).ToDictionary(c => c, c => c.Enabled);
                     foreach (Control control in inlineVisibility.Keys)
@@ -120,7 +134,9 @@ namespace FlowLaunch
                 page.MinimumSize = Size.Empty; page.TopLevel = false; page.FormBorderStyle = FormBorderStyle.None;
                 page.ShowInTaskbar = false; page.AutoScaleMode = AutoScaleMode.None;
                 inlinePages.Add(new InlineState { Page = page, Completed = completed });
-                inlineHost.Controls.Add(page); page.Dock = DockStyle.Fill;
+                inlineHost.Controls.Add(page);
+                page.Dock = page is DeliveryNotice ? DockStyle.None : DockStyle.Fill;
+                if (page is DeliveryNotice) LayoutInlinePage();
                 page.FormClosed += delegate { FinishInlinePage(page); };
                 WireInlineButtons(page, page);
                 inlineHost.Show(); inlineHost.BringToFront();
@@ -158,6 +174,9 @@ namespace FlowLaunch
                 else
                 {
                     inlineHost.Hide();
+                    var snapshot = inlineHost.BackgroundImage;
+                    inlineHost.BackgroundImage = null;
+                    if (snapshot != null) snapshot.Dispose();
                     foreach (var entry in inlineVisibility) if (!entry.Key.IsDisposed) entry.Key.Visible = entry.Value;
                     foreach (var entry in inlineEnabled) if (!entry.Key.IsDisposed) entry.Key.Enabled = entry.Value;
                     inlineVisibility = inlineEnabled = null;
@@ -171,7 +190,16 @@ namespace FlowLaunch
         private void LayoutInlinePage()
         {
             if (inlineHost == null || inlinePages.Count == 0) return;
-            inlineHost.Bounds = new Rectangle(P(244), P(116), ClientSize.Width - P(266), ClientSize.Height - P(132));
+            var notice = ActiveInlinePage as DeliveryNotice;
+            if (notice != null) {
+                inlineHost.Bounds = new Rectangle(1, P(32), ClientSize.Width-2, ClientSize.Height-P(32)-1);
+                var size = notice.CardSize;
+                notice.Bounds = new Rectangle((inlineHost.Width-size.Width)/2,(inlineHost.Height-size.Height)/2,size.Width,size.Height);
+                if (notice.Region == null) {
+                    using (var shape = FlowTheme.Round(new RectangleF(0,0,size.Width,size.Height),P(12)))
+                        notice.Region = new Region(shape);
+                }
+            } else inlineHost.Bounds = new Rectangle(P(244), P(116), ClientSize.Width - P(266), ClientSize.Height - P(132));
             inlineHost.BringToFront();
         }
 
