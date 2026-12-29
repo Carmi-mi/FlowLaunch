@@ -45,6 +45,7 @@ namespace FlowLaunch
         private readonly Label deliveryLabel = new Label { Text="目标 Agent",TextAlign=ContentAlignment.MiddleLeft,ForeColor=FlowTheme.Muted,BackColor=FlowTheme.Panel };
         private List<ClientProfile> clientProfiles;
         private bool hasWorkflowProject, loadingDeliveryTargets;
+        private string outputIssue;
         private readonly Dictionary<string, TextBox> values = new Dictionary<string, TextBox>();
         private readonly Dictionary<string, FlowSelect> selectors = new Dictionary<string, FlowSelect>();
         private readonly List<Label> fieldLabels = new List<Label>();
@@ -175,7 +176,7 @@ namespace FlowLaunch
             preview.TextChanged += delegate
             {
                 if (!rendering && current != null) previews[current] = preview.Text;
-                copy.Enabled = paste.Enabled = submit.Enabled = drag.Enabled = current != null && !string.IsNullOrWhiteSpace(preview.Text);
+                if (!rendering) RefreshOutputState();
                 previewCard.Detail = ""; previewCard.Invalidate();
             };
             previewCard.Controls.Add(preview); Controls.Add(previewCard);
@@ -317,7 +318,7 @@ namespace FlowLaunch
             var editor = new PreviewEditor(preview.Text, preview.SelectionStart);
             try { InlinePages.Show(this,editor,result => {
                 editingPreview=false;
-                if(result==DialogResult.OK){preview.Text=editor.EditedText;status.Text="完整提示词已更新，可继续复制或粘贴。";}
+                if(result==DialogResult.OK){preview.Text=editor.EditedText;status.Text=outputIssue ?? "完整提示词已更新，可继续复制或粘贴。";}
             }); }
             catch { editingPreview=false;editor.Dispose();throw; }
         }
@@ -557,7 +558,7 @@ namespace FlowLaunch
                 using(var font=FlowTheme.Font(9))FlowTheme.Text(g,"准备好参数，开始下一次探索",font,FlowTheme.Muted,new Rectangle(P(244),P(91),Width-P(280),P(25)),ContentAlignment.MiddleLeft);
                 using(var font=FlowTheme.Font(8.5f)){
                     FlowTheme.Text(g,"目标项目",font,FlowTheme.Muted,new Rectangle(deliveryProject.Left,footerTop+P(8),P(140),P(20)),ContentAlignment.MiddleLeft);
-                    FlowTheme.Text(g,"请先检查预览内容",font,FlowTheme.Muted,new Rectangle(copy.Left,narrow?footerTop+P(8):copy.Top-P(25),Width-copy.Left-P(22),P(20)),ContentAlignment.MiddleRight);
+                    FlowTheme.Text(g,outputIssue ?? "请先检查预览内容",font,outputIssue == null ? FlowTheme.Muted : FlowTheme.Danger,new Rectangle(copy.Left,narrow?footerTop+P(8):copy.Top-P(25),Width-copy.Left-P(22),P(20)),ContentAlignment.MiddleRight);
                 }
             }
             if(ActiveInlinePage!=null)using(var titleFont=FlowTheme.Font(14,FontStyle.Bold))FlowTheme.Text(g,ActiveInlinePage.Text.Replace("FlowLaunch · 启流 · ","").Replace("FlowLaunch · ",""),titleFont,FlowTheme.Ink,new Rectangle(P(244),P(56),Width-P(280),P(42)),ContentAlignment.MiddleLeft);
@@ -638,7 +639,7 @@ namespace FlowLaunch
                 current = template; values.Clear(); selectors.Clear(); fieldLabels.Clear(); fieldFrames.Clear();
                 foreach (Control control in fieldBody.Controls.Cast<Control>().ToArray()) control.Dispose();
                 fields.AutoScrollPosition = Point.Empty; fields.AutoScrollMinSize = Size.Empty;
-                if (template == null) { rendering = true; preview.Clear(); rendering = false; ReloadPresets(null); presetChoice.Visible = presetSave.Visible = presetUpdate.Visible = presetDelete.Visible = false; taskCard.Title = "请选择模板"; taskCard.Detail = ""; taskCard.Invalidate(); PerformLayout(); return; }
+                if (template == null) { rendering = true; preview.Clear(); rendering = false; RefreshOutputState(); ReloadPresets(null); presetChoice.Visible = presetSave.Visible = presetUpdate.Visible = presetDelete.Visible = false; taskCard.Title = "请选择模板"; taskCard.Detail = ""; taskCard.Invalidate(); PerformLayout(); return; }
                 updatingChoices = true;
                 foreach (string name in Variables.Matches(template.Content).Cast<Match>().Select(m => m.Groups[1].Value.Trim()).Distinct())
                 {
@@ -683,7 +684,7 @@ namespace FlowLaunch
                 string saved;
                 Dictionary<string, string> savedInputs;
                 bool inputsUnchanged = !drafts.TryGetValue(template, out savedInputs) || savedInputs.All(pair => values.ContainsKey(pair.Key) && values[pair.Key].Text == pair.Value);
-                if (inputsUnchanged && previews.TryGetValue(template, out saved)) { rendering = true; preview.Text = saved; rendering = false; }
+                if (inputsUnchanged && previews.TryGetValue(template, out saved)) { rendering = true; preview.Text = saved; rendering = false; RefreshOutputState(); }
                 ReloadPresets(null);
             }
         }
@@ -884,25 +885,60 @@ namespace FlowLaunch
             rendering = true;
             preview.Text = Expand(current.Content, values.ToDictionary(v => v.Key, v => v.Value.Text), clipboard, now, current.Variables).Replace("\r\n", "\n").Replace("\n", "\r\n");
             rendering = false;
-            var required = values.Where(pair => current.Variables == null || !current.Variables.ContainsKey(pair.Key) || !current.Variables[pair.Key].optional).ToArray();
-            taskCard.Title = "任务参数" + (required.Length == 0 ? "" : " · " + required.Count(v => !string.IsNullOrWhiteSpace(v.Value.Text)) + "/" + required.Length);
-            taskCard.Detail = "";
-            taskCard.Invalidate();
+            // The inputs may change without changing the rendered preview.
+            RefreshOutputState();
+        }
+        private string ValidateOutput(out int required, out int completed)
+        {
+            required = completed = 0;
+            if (current == null) return "请先选择模板";
+            var entered = values.ToDictionary(pair => pair.Key, pair => pair.Value.Text);
+            var missing = new List<string>();
+            foreach (var pair in entered)
+            {
+                VariableDefinition rule = null;
+                if (current.Variables != null) current.Variables.TryGetValue(pair.Key, out rule);
+                bool optional = rule != null && rule.optional;
+                bool blank = string.IsNullOrWhiteSpace(pair.Value);
+                if (optional && blank) continue;
+                bool valid = !blank && (rule == null || !rule.IsSelect || rule.AllowedOptions(entered).Contains(pair.Value));
+                if (!optional)
+                {
+                    required++;
+                    if (valid) completed++;
+                }
+                if (!valid) missing.Add(pair.Key);
+            }
+            if (consumed) return "请检查上次投递结果，重新选择模板后再投递";
+            if (missing.Count > 0)
+                return "请补全：" + string.Join("、", missing.Take(2)) + (missing.Count > 2 ? "等 " + missing.Count + " 项" : "");
+            return string.IsNullOrWhiteSpace(preview.Text) ? "请填写提示词内容" : null;
+        }
+        private void RefreshOutputState()
+        {
+            int required, completed;
+            string issue = ValidateOutput(out required, out completed);
+            if (current != null)
+            {
+                taskCard.Title = "任务参数" + (required == 0 ? "" : " · " + completed + "/" + required);
+                taskCard.Detail = "";
+                taskCard.Invalidate();
+            }
+            copy.Enabled = paste.Enabled = submit.Enabled = drag.Enabled = issue == null && !delivering;
+            if (outputIssue != issue)
+            {
+                if (outputIssue != null && status.Text == outputIssue) status.Text = "";
+                outputIssue = issue;
+                Invalidate();
+            }
         }
         private bool HasText()
         {
             if (delivering) return false;
-            var entered = values.ToDictionary(pair => pair.Key, pair => pair.Value.Text);
-            if (current != null && current.Variables != null)
-                foreach (var pair in current.Variables.Where(p => p.Value.IsSelect))
-                {
-                    TextBox input;
-                    if (values.TryGetValue(pair.Key, out input) && pair.Value.optional && string.IsNullOrWhiteSpace(input.Text)) continue;
-                    if (input == null || !pair.Value.AllowedOptions(entered).Contains(input.Text)) { status.Text = "请选择“" + pair.Key + "”的值。"; return false; }
-                }
-            if (consumed) { status.Text = "本次投递可能已执行，请检查输入框；重新选择模板后再发起新投递。"; return false; }
-            if (!string.IsNullOrWhiteSpace(preview.Text)) return true;
-            status.Text = "请先选择模板并填写内容。"; return false;
+            RefreshOutputState();
+            if (outputIssue == null) return true;
+            status.Text = outputIssue;
+            return false;
         }
         private async Task Deliver(bool send)
         {
@@ -941,7 +977,7 @@ namespace FlowLaunch
                             consumed ? "正文可能已经粘贴，请核对后再决定是否重试。" : "填写内容已保留。返回后可重新投递或复制正文。"));
                 }
             }
-            finally { delivering = false; }
+            finally { delivering = false; if (!IsDisposed && !Disposing) RefreshOutputState(); }
         }
         protected override void Dispose(bool disposing)
         {

@@ -180,6 +180,7 @@ namespace FlowLaunch
                     foreach (var entry in inlineVisibility) if (!entry.Key.IsDisposed) entry.Key.Visible = entry.Value;
                     foreach (var entry in inlineEnabled) if (!entry.Key.IsDisposed) entry.Key.Enabled = entry.Value;
                     inlineVisibility = inlineEnabled = null;
+                    if (managementView == null) RefreshOutputState();
                 }
                 PerformLayout(); Invalidate();
                 if (state.Completed != null) state.Completed(result);
