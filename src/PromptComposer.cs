@@ -44,6 +44,7 @@ namespace FlowLaunch
         private readonly FlowButton clientSettings = new FlowButton("↗ 客户端设置") { Quiet=true };
         private readonly Label deliveryLabel = new Label { Text="目标 Agent",TextAlign=ContentAlignment.MiddleLeft,ForeColor=FlowTheme.Muted,BackColor=FlowTheme.Panel };
         private List<ClientProfile> clientProfiles;
+        private bool hasWorkflowProject, loadingDeliveryTargets;
         private readonly Dictionary<string, TextBox> values = new Dictionary<string, TextBox>();
         private readonly Dictionary<string, FlowSelect> selectors = new Dictionary<string, FlowSelect>();
         private readonly List<Label> fieldLabels = new List<Label>();
@@ -184,12 +185,7 @@ namespace FlowLaunch
             status.Text = "点击粘贴后，再选择目标输入框"; Controls.Add(status);
             foreach(Control control in new Control[]{deliveryLabel,deliveryClient,deliveryProject,clientSettings})Controls.Add(control);
             LoadDeliveryTargets();
-            deliveryClient.SelectedIndexChanged+=delegate {
-                var profile=deliveryClient.SelectedItem as ClientProfile;
-                deliveryProject.Enabled=profile!=null;
-                if(profile!=null && sendKey.Items.Contains(profile.sendKey))sendKey.Text=profile.sendKey;
-                status.Text=profile==null?"点击粘贴后，再选择目标输入框":"将打开目标项目的新会话；无法确认项目时等待选择，冷启动仅粘贴";
-            };
+            deliveryClient.SelectedIndexChanged+=delegate { if (!loadingDeliveryTargets) UpdateDeliveryTargetState(); };
             clientSettings.Click+=delegate {
                 if(delivering)return;
                 try { InlinePages.Show(this,new ClientSettingsDialog(ClientProfileStore.Default.Load()),result=>{if(result==DialogResult.OK)LoadDeliveryTargets();}); }
@@ -252,22 +248,58 @@ namespace FlowLaunch
 
         private void LoadDeliveryTargets()
         {
-            string selected=(deliveryClient.SelectedItem as ClientProfile)==null?null:((ClientProfile)deliveryClient.SelectedItem).id;
-            deliveryClient.SelectedIndex=-1;deliveryClient.Items.Clear();deliveryClient.Items.Add("手动点选输入框");
-            try { clientProfiles=ClientProfileStore.Default.Load();deliveryClient.Items.AddRange(clientProfiles.Cast<object>().ToArray()); }
-            catch(Exception error){clientProfiles=new List<ClientProfile>();status.Text="客户端设置读取失败："+error.Message;}
-            deliveryClient.SelectedIndex=selected==null?0:Math.Max(0,clientProfiles.FindIndex(p=>p.id==selected)+1);
-            var previousProject=deliveryProject.SelectedItem as DeliveryProject;
-            string previous=previousProject==null?projectPath:previousProject.Path;
-            string previousName=previousProject==null?group:previousProject.Name;
-            deliveryProject.SelectedIndex=-1;deliveryProject.Items.Clear();
-            foreach(var workflow in workflowStore.Load())deliveryProject.Items.Add(new DeliveryProject {Name=workflow.name,Path=workflowStore.DirectoryFor(workflow)});
-            if(!deliveryProject.Items.Cast<DeliveryProject>().Any(p=>string.Equals(p.Path,projectPath,StringComparison.OrdinalIgnoreCase)))deliveryProject.Items.Add(new DeliveryProject {Name=group,Path=projectPath});
-            var projects=deliveryProject.Items.Cast<DeliveryProject>().ToList();
-            deliveryProject.SelectedIndex=projects.FindIndex(p=>string.Equals(p.Name,previousName,StringComparison.OrdinalIgnoreCase) && string.Equals(p.Path,previous,StringComparison.OrdinalIgnoreCase));
-            if(deliveryProject.SelectedIndex<0)deliveryProject.SelectedIndex=projects.FindIndex(p=>string.Equals(p.Path,previous,StringComparison.OrdinalIgnoreCase));
-            if(deliveryProject.SelectedIndex<0 && deliveryProject.Items.Count>0)deliveryProject.SelectedIndex=0;
-            deliveryProject.Enabled=deliveryClient.SelectedItem is ClientProfile;
+            loadingDeliveryTargets = true;
+            try
+            {
+                var definitions = workflowStore.Load();
+                var workflow = definitions.FirstOrDefault(w => string.Equals(w.name, group, StringComparison.OrdinalIgnoreCase));
+                hasWorkflowProject = workflowStore.ProjectDirectoryFor(workflow) != null;
+                string selected = (deliveryClient.SelectedItem as ClientProfile) == null ? null : ((ClientProfile)deliveryClient.SelectedItem).id;
+                var previousProject = deliveryProject.SelectedItem as DeliveryProject;
+                deliveryClient.SelectedIndex = -1; deliveryClient.Items.Clear(); deliveryClient.Items.Add("手动点选输入框");
+                try { clientProfiles = ClientProfileStore.Default.Load(); deliveryClient.Items.AddRange(clientProfiles.Cast<object>().ToArray()); }
+                catch (Exception error) { clientProfiles = new List<ClientProfile>(); status.Text = "客户端设置读取失败：" + error.Message; }
+                deliveryClient.SelectedIndex = selected == null ? 0 : Math.Max(0, clientProfiles.FindIndex(p => p.id == selected) + 1);
+                deliveryProject.SelectedIndex = -1; deliveryProject.Items.Clear();
+                foreach (var configured in definitions.Where(w => !string.IsNullOrWhiteSpace(w.directory)))
+                    deliveryProject.Items.Add(new DeliveryProject { Name = configured.name, Path = workflowStore.ProjectDirectoryFor(configured) });
+                if (hasWorkflowProject)
+                {
+                    var projects = deliveryProject.Items.Cast<DeliveryProject>().ToList();
+                    int index = previousProject == null ? -1 : projects.FindIndex(p => string.Equals(p.Name, previousProject.Name, StringComparison.OrdinalIgnoreCase) && string.Equals(p.Path, previousProject.Path, StringComparison.OrdinalIgnoreCase));
+                    if (index < 0) index = projects.FindIndex(p => string.Equals(p.Name, group, StringComparison.OrdinalIgnoreCase));
+                    deliveryProject.SelectedIndex = index;
+                }
+            }
+            finally { loadingDeliveryTargets = false; }
+            UpdateDeliveryTargetState();
+        }
+        private void UpdateDeliveryTargetState()
+        {
+            var profile = deliveryClient.SelectedItem as ClientProfile;
+            if (!hasWorkflowProject) deliveryProject.SelectedIndex = -1;
+            deliveryProject.Enabled = profile != null && hasWorkflowProject;
+            deliveryProject.Placeholder = hasWorkflowProject ? "选择项目" : "普通会话";
+            if (profile != null && sendKey.Items.Contains(profile.sendKey)) sendKey.Text = profile.sendKey;
+            status.Text = profile == null ? "点击粘贴后，再选择目标输入框" : hasWorkflowProject
+                ? "将打开目标项目的新会话；无法确认项目时等待选择，冷启动仅粘贴"
+                : "未设置工作目录，将新建普通会话，不选择项目；冷启动仅粘贴";
+        }
+        private DeliveryProject ResolveDeliveryProject()
+        {
+            var definitions = workflowStore.Load();
+            var workflow = definitions.FirstOrDefault(w => string.Equals(w.name, group, StringComparison.OrdinalIgnoreCase));
+            if (workflowStore.ProjectDirectoryFor(workflow) == null)
+            {
+                hasWorkflowProject = false; UpdateDeliveryTargetState(); return null;
+            }
+            var selected = deliveryProject.SelectedItem as DeliveryProject;
+            var configured = selected == null ? null : definitions.FirstOrDefault(w => string.Equals(w.name, selected.Name, StringComparison.OrdinalIgnoreCase));
+            string path = workflowStore.ProjectDirectoryFor(configured);
+            if (path == null || !string.Equals(path, selected.Path, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("目标项目配置已变化，请重新选择工作流和目标项目。");
+            ClientDelivery.ValidateProject(path);
+            return new DeliveryProject { Name = configured.name, Path = path };
         }
         private static FlowButton Button(string text, EventHandler action)
         {
@@ -879,17 +911,17 @@ namespace FlowLaunch
             string text = preview.Text, pasteCombo = pasteKey.Text, sendCombo = sendKey.Text;
             int wait = (int)delay.Value;
             var profile=deliveryClient.SelectedItem as ClientProfile;
-            var project=deliveryProject.SelectedItem as DeliveryProject;
+            DeliveryProject project = null;
             ClientDeliveryTrace deliveryTrace=null;
             if(profile!=null) {
-                try { ClientDelivery.ValidateProject(project==null?null:project.Path); }
+                try { project = ResolveDeliveryProject(); }
                 catch(Exception error){delivering=false;status.Text=error.Message;return;}
             }
             Hide();
             try {
                 if(profile!=null) {
                     deliveryTrace=new ClientDeliveryTrace(profile.id);
-                    await ClientDelivery.Deliver(this,profile,project.Path,text,pasteCombo,send,sendCombo,wait,project.Name,deliveryTrace.Record);
+                    await ClientDelivery.Deliver(this,profile,project == null ? null : project.Path,text,pasteCombo,send,sendCombo,wait,project == null ? null : project.Name,deliveryTrace.Record);
                     deliveryTrace.Record("completed");
                 }
                 else

@@ -23,6 +23,8 @@ namespace FlowLaunch
             public Task Ready(){Events.Add("ready");if(FailReady)throw new InvalidOperationException("fixture ready failed");return Task.FromResult(0);}
             public Task<bool> WaitForWorkspaceReady(){Events.Add("workspace-ready");return Task.FromResult(WorkspaceReady);}
             public Task<bool> WaitForCodexReady(bool emptyComposer){Events.Add(emptyComposer?"codex-composer":"codex-mode");return Task.FromResult(emptyComposer?ComposerReady:ModeReady);}
+            public Task<bool> WaitForConversationReady(){Events.Add("conversation-ready");return Task.FromResult(ComposerReady);}
+            public Task ConfirmConversation(bool startupBlocked){Events.Add("confirm-conversation:"+startupBlocked);if(CancelConfirmation)throw new InvalidOperationException("cancelled");return Task.FromResult(0);}
             public Task Key(string key){Events.Add("key:"+key);if(FailKey)throw new InvalidOperationException("fixture focus changed");return Task.FromResult(0);}
             public Task<bool> FilterProjects(string text){Events.Add("filter:"+text);return Task.FromResult(Search);}
             public Task<bool> OpenComposerProjectPicker(){Events.Add("composer-picker");return Task.FromResult(Picker);}

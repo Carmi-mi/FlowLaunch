@@ -40,3 +40,7 @@ $env:FLOWLAUNCH_PROMPTS_DATA_DIR = Join-Path $PWD 'adapter-test-profile'
 实现中没有 Agent 私有网络接口调用、登录凭据提取、进程代码注入、验证码/限流绕过或风控规避。UI Automation 和 SendInput 是 Windows 标准接口，但不等于某平台允许所有自动化，也不能承诺零风控。用户仍须遵守对应产品的条款、配额和组织规则，不要增加无人值守批量发送或自动重试。测试页面可能使用 WebView2；发布程序不依赖它，也不连接 Agent 的 DOM、CDP 或调试端口。
 
 Windows 官方说明：[SendInput](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-sendinput)、[UI Automation](https://learn.microsoft.com/en-us/windows/win32/winauto/uiauto-uiautomationoverview)。
+
+## 空工作目录的投递约束
+
+投递项目应读取 `WorkflowStore.ProjectDirectoryFor`，不要用 `DirectoryFor` 的存储根目录回退值。无目录时禁用项目选择并传入空项目，走普通会话入口；不得搜索或选择项目、打开文件夹、沿用上一项目或强制切换项目模式。有目录但无效时应在投递前报错。普通会话仍须确认空白正文框，冷启动及任何人工接管后仅粘贴。回归应覆盖两种路线、切换工作流后的旧项目清理，以及人工确认取消。

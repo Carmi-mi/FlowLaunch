@@ -75,6 +75,10 @@ namespace FlowLaunch
             return new WorkflowDocument { Workflows = definitions, SharedVariables = shared, Revision = revision };
         }
         internal string DirectoryFor(PromptWorkflows.WorkflowDefinition workflow) { return string.IsNullOrWhiteSpace(workflow.directory) ? Root : Path.GetFullPath(Path.Combine(Root, workflow.directory)); }
+        internal string ProjectDirectoryFor(PromptWorkflows.WorkflowDefinition workflow)
+        {
+            return workflow == null || string.IsNullOrWhiteSpace(workflow.directory) ? null : DirectoryFor(workflow);
+        }
         internal static List<PromptWorkflows.WorkflowTemplate> Effective(PromptWorkflows.WorkflowDefinition workflow, IEnumerable<PromptWorkflows.WorkflowDefinition> all, IEnumerable<PromptTemplate> shared)
         {
             return (workflow.templates ?? new PromptWorkflows.WorkflowTemplate[0]).Where(t => t != null && !(t.id ?? "").StartsWith("promptdock:", StringComparison.Ordinal)).Select(t => new PromptWorkflows.WorkflowTemplate { id = t.id, name = t.name, content = t.content, variables = t.variables }).ToList();

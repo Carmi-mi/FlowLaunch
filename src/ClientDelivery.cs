@@ -262,6 +262,8 @@ namespace FlowLaunch
         bool ColdStart { get; }
         Task<bool> WaitForWorkspaceReady();
         Task<bool> WaitForCodexReady(bool emptyComposer);
+        Task<bool> WaitForConversationReady();
+        Task ConfirmConversation(bool startupBlocked);
         Task Key(string key);
         Task<bool> FilterProjects(string text);
         Task<bool> OpenComposerProjectPicker();
@@ -290,12 +292,25 @@ namespace FlowLaunch
         }
         internal static async Task Run(IClientDeliverySession session, ClientProfile profile, string projectPath, string body, string pasteKey, bool send, string sendKey, int delay, string projectName=null)
         {
-            ValidateProject(projectPath);
-            projectName=ProjectName(projectPath,projectName);
+            bool hasProject = !string.IsNullOrWhiteSpace(projectPath);
+            if (hasProject) { ValidateProject(projectPath); projectName = ProjectName(projectPath, projectName); }
             if(string.IsNullOrWhiteSpace(body) || Encoding.UTF8.GetByteCount(body)>1000000 || body.IndexOf('\0')>=0)throw new ArgumentException("待粘贴正文为空、超过 1 MB 或含有空字符。");
             await session.Ready();
             bool maySend=MaySend(send,session.ColdStart);
-            if(session.ColdStart && !await session.WaitForWorkspaceReady()) {
+            if (!hasProject)
+            {
+                if (!await session.WaitForWorkspaceReady())
+                {
+                    await session.ConfirmConversation(true); maySend = false;
+                }
+                else
+                {
+                    // No project or workspace navigation, and no forced switch into a project-specific mode.
+                    await session.NewChat();
+                    if (!await session.WaitForConversationReady()) { await session.ConfirmConversation(false); maySend = false; }
+                }
+            }
+            else if(session.ColdStart && !await session.WaitForWorkspaceReady()) {
                 // Only an unrecognized or blocked startup needs manual handoff.
                 // A positively identified workspace uses the normal project route.
                 await session.ConfirmProject(projectPath,true,projectName);
@@ -314,7 +329,7 @@ namespace FlowLaunch
             if(!string.IsNullOrEmpty(profile.focusInputKey)) { await session.Key(profile.focusInputKey);await session.Wait(profile.afterShortcut); }
             await session.PasteBody(body,pasteKey,maySend?sendKey:null,delay);
         }
-        // Only a complete automatic project route may retain a send request.
+        // A project route retains a send request only after automatic selection.
         // Every manual handoff is paste-only, even after the user accepts it.
         private static async Task<bool> NavigateProject(IClientDeliverySession session,ClientProfile profile,string projectPath,string projectName)
         {
@@ -477,6 +492,7 @@ namespace FlowLaunch
             return await WaitForWorkspace(false,false);
         }
         public Task<bool> WaitForCodexReady(bool emptyComposer) {return WaitForWorkspace(true,emptyComposer);}
+        public Task<bool> WaitForConversationReady() { return WaitForWorkspace(false, true); }
         internal static int WorkspaceTimeout(string client,bool coldStart)
         {
             // The Codex shell can appear well before its local workspace connects.
@@ -484,8 +500,8 @@ namespace FlowLaunch
         }
         private async Task<bool> WaitForWorkspace(bool codexMode,bool emptyComposer)
         {
-            startupNeedsAttention=true;WorkspaceDiagnostic=emptyComposer?"等待 Codex 新草稿输入框":codexMode?"等待 Codex 模式就绪":"等待客户端界面加载";
-            Report(emptyComposer?"waiting-codex-composer":codexMode?"waiting-codex-mode":"waiting-workspace");
+            startupNeedsAttention=true;WorkspaceDiagnostic=emptyComposer?(codexMode?"等待 Codex 新草稿输入框":"等待普通会话输入框"):codexMode?"等待 Codex 模式就绪":"等待客户端界面加载";
+            Report(emptyComposer?(codexMode?"waiting-codex-composer":"waiting-conversation-composer"):codexMode?"waiting-codex-mode":"waiting-workspace");
             IntPtr handle=target.Handle;
             int state=await WaitForUiState(()=>Task.Run(()=>ReadWorkspaceState(handle,codexMode,emptyComposer)),()=>{ClientWindows.Check(target);AgentDelivery.EnsureNotCancelled(owner);},WorkspaceTimeout(profile.id,ColdStart));
             startupNeedsAttention=state!=1;
@@ -673,6 +689,13 @@ namespace FlowLaunch
             await ClientWindows.Activate(target);
             if(newChat)await NewChat();
         }
+        public async Task ConfirmConversation(bool startupBlocked)
+        {
+            Report("confirming-conversation");
+            using (var confirmation = new ConversationHandoff(profile.displayName, startupBlocked))
+                if (await InlinePages.ShowAsync(owner, confirmation) != DialogResult.OK) throw new InvalidOperationException("已取消，填写内容已保留。");
+            await ClientWindows.Activate(target);
+        }
         public async Task NewChat() { await Key(profile.newChatKey);await Wait(profile.afterProjectSelect); }
         private async Task<bool> ClickEditor(AutomationElement editor)
         {
@@ -758,6 +781,22 @@ namespace FlowLaunch
             if(clipboard==null)return;
             string error=await clipboard.Restore();clipboard=null;
             if(error!=null)throw new DeliveryException(error,bodyMayHaveStarted);
+        }
+    }
+
+    internal sealed class ConversationHandoff : Form
+    {
+        internal ConversationHandoff(string client, bool startupBlocked)
+        {
+            Text = "FlowLaunch · 启流 · 确认普通会话"; BackColor = FlowTheme.Background; Font = FlowTheme.Font(10);
+            Size = new Size(FlowTheme.P(680), FlowTheme.P(320)); StartPosition = FormStartPosition.CenterParent;
+            var label = new Label { Dock = DockStyle.Fill, Padding = new Padding(FlowTheme.P(24)), Text = client + "\r\n\r\n" +
+                (startupBlocked ? "客户端可能仍在加载，或有登录、更新提示。请先处理提示并新建普通会话。" : "尚未确认空白的普通会话输入框，请在客户端新建普通会话并确认输入框为空。") +
+                "\r\n\r\n本工作流未设置工作目录，不选择项目。本次仅粘贴，不自动发送。" };
+            var footer = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = FlowTheme.P(66), FlowDirection = FlowDirection.RightToLeft, Padding = new Padding(FlowTheme.P(12)) };
+            var next = new FlowButton("会话已建好，仅粘贴") { DialogResult = DialogResult.OK, Primary = true, Size = new Size(FlowTheme.P(200), FlowTheme.P(38)) };
+            var cancel = new FlowButton("取消") { DialogResult = DialogResult.Cancel, Size = new Size(FlowTheme.P(90), FlowTheme.P(38)) };
+            footer.Controls.Add(next); footer.Controls.Add(cancel); Controls.Add(label); Controls.Add(footer); CancelButton = cancel;
         }
     }
 

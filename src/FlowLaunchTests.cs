@@ -14,7 +14,7 @@ namespace FlowLaunch {
   private static void Check(bool ok,string text){if(!ok)throw new Exception(text);checks++;}
   private static T Field<T>(object o,string name){return (T)o.GetType().GetField(name,BindingFlags.Instance|BindingFlags.NonPublic).GetValue(o);}
   private static string Hash(string path){using(var h=SHA256.Create())return Convert.ToBase64String(h.ComputeHash(File.ReadAllBytes(path)));}
-  private static PromptWorkflows.WorkflowDefinition Definition(string name){return new PromptWorkflows.WorkflowDefinition{name=name,directory="",templates=new[]{new PromptWorkflows.WorkflowTemplate{id="start-"+name,name="启动研究",content="任务：{{任务}}",variables=new Dictionary<string,VariableDefinition>{{"任务",new VariableDefinition{type="text",@default=name}}}},new PromptWorkflows.WorkflowTemplate{id="resume-"+name,name="续接研究",content="续接 {{研究ID}}"}}};}
+  private static PromptWorkflows.WorkflowDefinition Definition(string name){return new PromptWorkflows.WorkflowDefinition{name=name,directory=".",templates=new[]{new PromptWorkflows.WorkflowTemplate{id="start-"+name,name="启动研究",content="任务：{{任务}}",variables=new Dictionary<string,VariableDefinition>{{"任务",new VariableDefinition{type="text",@default=name}}}},new PromptWorkflows.WorkflowTemplate{id="resume-"+name,name="续接研究",content="续接 {{研究ID}}"}}};}
   private static void Migration(string root){
    string legacy=Path.Combine(root,"legacy"),target=Path.Combine(root,"new-profile");Directory.CreateDirectory(legacy);
    foreach(string name in new[]{"workflows.json","filling-presets.json","clientProfiles.json","position.txt"})File.WriteAllText(Path.Combine(legacy,name),"fixture-"+name);
